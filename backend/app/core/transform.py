@@ -22,11 +22,19 @@ class TransformError(Exception):
     pass
 
 
+def _rule(ctx: dict, name: str) -> None:
+    """Catat satu aturan transformasi yang diterapkan ke ctx['rules_applied']."""
+    ctx.setdefault("rules_applied", []).append(name)
+
+
 def _rewrite_subject(resource: dict, ctx: dict) -> None:
+    rtype = resource.get("resourceType")
     if ctx.get("patient_ref"):
         resource["subject"] = {"reference": ctx["patient_ref"]}
+        _rule(ctx, f"{rtype.lower()}.subject:rewritten")
     if ctx.get("encounter_ref") and resource.get("resourceType") == "Observation":
         resource["encounter"] = {"reference": ctx["encounter_ref"]}
+        _rule(ctx, "observation.encounter:rewritten")
 
 
 def _openmrs_identifier(identifier: dict) -> dict:
@@ -54,6 +62,7 @@ def _openmrs_identifier(identifier: dict) -> dict:
 
 
 def transform_patient(resource: dict, target_system: str, ctx: dict) -> dict:
+    ctx.setdefault("rules_applied", [])
     out = copy.deepcopy(resource)
     # Ensure a stable local identifier exists
     out.setdefault("identifier", [])
@@ -65,17 +74,21 @@ def transform_patient(resource: dict, target_system: str, ctx: dict) -> dict:
         if ctx.get("nik"):
             out["identifier"].append({"system": "https://fhir.kemkes.go.id/id/nik",
                                       "value": ctx["nik"]})
+        _rule(ctx, "patient.identifier:satusehat-ihs-nik")
     # OpenMRS FHIR2 needs a preferred identifier (type + system + location).
     if target_system == "openmrs" and out.get("identifier"):
         out["identifier"] = [_openmrs_identifier(out["identifier"][0])]
+        _rule(ctx, "patient.identifier:openmrs-normalized")
     # OpenEMR maps only a name with use=official to first/last name fields.
     if target_system == "openemr" and out.get("name"):
         if not any((n or {}).get("use") == "official" for n in out["name"]):
             out["name"][0]["use"] = "official"
+            _rule(ctx, "patient.name:force-official")
     return out
 
 
 def transform_encounter(resource: dict, target_system: str, ctx: dict) -> dict:
+    ctx.setdefault("rules_applied", [])
     out = copy.deepcopy(resource)
     _rewrite_subject(out, ctx)
     # OpenMRS requires Encounter.type referencing an encounter-type UUID via the
@@ -89,10 +102,12 @@ def transform_encounter(resource: dict, target_system: str, ctx: dict) -> dict:
                 "display": settings.openmrs_encounter_type_name,
             }]
         }]
+        _rule(ctx, "encounter.type:openmrs-required")
     return out
 
 
 def transform_observation(resource: dict, target_system: str, ctx: dict) -> dict:
+    ctx.setdefault("rules_applied", [])
     out = copy.deepcopy(resource)
     _rewrite_subject(out, ctx)
     # OpenEMR needs Observation.category to route the write to the right store.
@@ -104,6 +119,7 @@ def transform_observation(resource: dict, target_system: str, ctx: dict) -> dict
                 "display": "Vital Signs",
             }]
         }]
+        _rule(ctx, "observation.category:default-vital-signs")
     # Map code to LOINC via fixed table when a known concept key is present.
     code = out.get("code", {})
     raw = None
@@ -118,10 +134,12 @@ def transform_observation(resource: dict, target_system: str, ctx: dict) -> dict
                         "display": mapped["display"]}],
             "text": mapped["display"],
         }
+        _rule(ctx, f"observation.code:loinc-mapped({raw}->{mapped['code']})")
         if out.get("valueQuantity") and mapped.get("unit"):
             out["valueQuantity"]["unit"] = mapped["unit"]
             out["valueQuantity"]["system"] = "http://unitsofmeasure.org"
             out["valueQuantity"]["code"] = mapped["unit"]
+            _rule(ctx, "observation.valueQuantity:unit-normalized")
     return out
 
 
