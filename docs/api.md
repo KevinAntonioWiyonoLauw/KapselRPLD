@@ -74,6 +74,7 @@ Kolom **Peran** = peran minimum yang dibutuhkan.
 | POST | `/satusehat/inbound/pull` | operator | jalankan semua inbound policy sekali |
 | POST | `/ssrme/chlink` | operator | buat CHLink (consent) SSRME |
 | POST | `/ssrme/shlink` | operator | buat SHLink (akses RME / darurat) SSRME |
+| POST | `/transform/preview` | viewer | pratinjau hasil transformasi + aturan (read-only) |
 
 ## Contoh curl per grup
 
@@ -152,6 +153,17 @@ curl -s -X POST -H "$H" -H 'Content-Type: application/json' $B/ssrme/shlink -d '
   "practitioner_id":"10009880010","practitioner_name":"dr. Contoh",
   "organization_id":"<ORG_ID>","organization_name":"STAGING","emergency":true}'
 ```
+
+### Transform preview (read-only)
+```bash
+curl -s -X POST -H "$H" -H 'Content-Type: application/json' $B/transform/preview -d '{
+  "resource": {"resourceType":"Observation","status":"final",
+               "code":{"text":"body_temp"},"valueQuantity":{"value":37.5}},
+  "target_system": "satusehat",
+  "context": {"patient_ref": "Patient/1", "encounter_ref": "Encounter/9"}}'
+```
+Response: `{"source": ..., "transformed": ..., "rules_applied": ["observation.code:loinc-mapped(body_temp->8310-5)", ...]}`.
+Tidak menyentuh DB/sistem target; `target_system` wajib `openmrs|openemr|satusehat`; resource tidak didukung → `422`.
 
 ## Kode status & error
 - `401` token tidak ada/tidak valid; `403` peran tidak mencukupi.
