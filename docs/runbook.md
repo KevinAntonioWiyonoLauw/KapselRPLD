@@ -67,7 +67,7 @@ docker run --rm --network kapselrpld_default -v "$PWD/backend:/app" -w /app \
 ## Troubleshooting
 | Gejala | Penyebab | Solusi |
 |--------|---------|--------|
-| Port 5432/8000/3000 dipakai | layanan lain | ubah mapping host di `docker-compose.yml` |
+| Port 5432/8000/3000 dipakai | layanan lain | backend: set `APP_PORT` di `.env` lalu `docker compose up -d`; lainnya: ubah mapping host di `docker-compose.yml` |
 | Job `needs_review` | identitas belum termap / validasi gagal | cek `/jobs/{id}`, lengkapi mapping (`/mappings`) |
 | Job `failed_temp` berulang | endpoint target down | nyalakan target; retry otomatis via backoff |
 | `Gagal memperoleh token` | kredensial OAuth2 salah | cek `*_CLIENT_ID/SECRET` |
