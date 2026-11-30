@@ -46,10 +46,10 @@ curl -s -X POST -H "$H" $B/systems/satusehat/check
 Contoh response sukses:
 
 ```json
-{ "system": "openmrs", "ok": true, "status_code": 200, "latency_ms": 42 }
+{ "ok": true, "http_status": 200, "error": null }
 ```
 
-Jika gagal: periksa `*_MODE` vs URL yang dipakai (Bab 02 §2.9), kredensial,
+Jika gagal (`ok:false`), lihat `error` (mis. `{"category":"connectivity",...}`): periksa `*_MODE` vs URL yang dipakai (Bab 02 §2.9), kredensial,
 dan jaringan (dari dalam container: `docker compose exec backend python -c
 "import httpx; print(httpx.get('...').status_code)"`).
 
@@ -64,6 +64,7 @@ terkirim otomatis.
 
 ```bash
 curl -s -X POST -H "$H" -H 'Content-Type: application/json' $B/mappings -d '{
+  "resource_type": "Patient",
   "source_system": "openmrs",
   "source_identifier": "e4c1b0e2-...-openmrs-patient-uuid",
   "target_system": "openemr",
@@ -118,13 +119,24 @@ tabel → flag untuk review manual, tidak dikirim.
 
 **1) Enqueue satu resource:**
 
+`POST /jobs/enqueue` menerima **objek FHIR `resource` lengkap** (bukan sekadar
+`id`). `resource_type` diturunkan otomatis dari `resource.resourceType`. Untuk
+target lintas sistem, `identifier` di resource harus cocok dengan mapping
+identitas yang sudah **verified** (§3.3).
+
 ```bash
 curl -s -X POST -H "$H" -H 'Content-Type: application/json' $B/jobs/enqueue -d '{
-  "resource_type": "Patient",
-  "resource_id": "<ID-pasien-di-sistem-sumber>",
   "source_system": "openmrs",
-  "target_system": "openemr"
+  "target_system": "openemr",
+  "resource": {
+    "resourceType": "Patient",
+    "identifier": [{"system": "http://openmrs.org/mrn", "value": "MRN-001"}],
+    "name": [{"family": "Santoso", "given": ["Budi"]}],
+    "gender": "male",
+    "birthDate": "1990-01-01"
+  }
 }'
+# -> {"ok": true, "job_id": "<uuid>", "status": "pending"}
 ```
 
 **2) Pantau status** (worker memproses tiap `WORKER_POLL_SECONDS`):
@@ -157,10 +169,11 @@ Tanpa policy, arah balik (SATUSEHAT → EHR) hanya bisa ditarik manual
 (read-only). Untuk tarik otomatis, buat inbound policy:
 
 ```bash
-# Buat/ubah policy
+# Buat/ubah policy (resource_type + target_system + filter SATUSEHAT)
 curl -s -X POST -H "$H" -H 'Content-Type: application/json' $B/satusehat/inbound-policies -d '{
   "resource_type": "Observation",
-  "identifier_system": "http://sys-ids.kemkes.go.id/patient/<org-id>",
+  "target_system": "openmrs",
+  "filter": {"category": "vital-signs"},
   "enabled": true
 }'
 
@@ -171,6 +184,10 @@ curl -s -X POST -H "$H" $B/satusehat/inbound/pull
 curl -s -H "$H" $B/satusehat/inbound-policies
 curl -s -X DELETE -H "$H" $B/satusehat/inbound-policies/<ID>
 ```
+
+> `filter` berisi parameter pencarian SATUSEHAT (mis. `{"category":"vital-signs"}`,
+> `{"patient":"<IHS>"}`). `target_system` = sistem tujuan data masuk
+> (`openmrs`/`openemr`). Endpoint buat/hapus policy butuh peran **admin**.
 
 Baca satu-off (tanpa policy):
 

@@ -66,10 +66,11 @@ Aman dijalankan ulang (idempotent).
 ```bash
 # Liveness backend
 curl -s localhost:8000/health
-# -> {"service":"middleware-fhir","docs":"/health","health":"/health"}
+# -> {"status":"ok","version":"0.1.0"}
 
-# Health detail (serviceInternal)
-curl -s localhost:8000/api/v1/health
+# Info root (nama service + docs)
+curl -s localhost:8000/
+# -> {"service":"middleware-fhir","docs":"/docs","health":"/health"}
 
 # Dashboard
 curl -s -o /dev/null -w "%{http_code}\n" localhost:3000
