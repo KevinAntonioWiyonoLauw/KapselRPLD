@@ -146,5 +146,4 @@ docker compose start backend worker scheduler
 - [ ] Login dashboard berhasil dengan akun peran admin
 - [ ] `.env` tidak pernah di-commit (`git status` bersih dari `.env`)
 
----
-*Lanjut ke: [Bab 02 — Referensi Konfigurasi](bab-02-referensi-konfigurasi.md)*
+

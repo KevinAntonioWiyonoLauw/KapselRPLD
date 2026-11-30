@@ -185,6 +185,3 @@ curl -s -H "$H" "$B/satusehat/inbound/Observation?identifier=<system>|<value>"
 - [ ] Konsep Observation yang dipakai ada di tabel terminologi (§3.4)
 - [ ] 1 pasien end-to-end: enqueue → status `success`
 - [ ] (Opsional) inbound policy dibuat & `pull` sukses
-
----
-*Kembali ke: [Bab 01 — Instalasi & Sizing](bab-01-instalasi-sizing.md) · [Bab 02 — Referensi Konfigurasi](bab-02-referensi-konfigurasi.md)*

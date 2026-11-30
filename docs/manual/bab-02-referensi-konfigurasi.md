@@ -138,6 +138,3 @@ Catatan: mode dipilih **per adapter** (`*_MODE`), jadi bisa berjalan campuran
 
 Setiap var di `.env.example` wajib muncul di §2.2–§2.8. Jika menambah env var
 baru, tambahkan di `.env.example` **dan** tabel di bab ini dalam satu commit.
-
----
-*Lanjut ke: [Bab 03 — Onboarding Rumah Sakit](bab-03-onboarding-rumah-sakit.md)*
