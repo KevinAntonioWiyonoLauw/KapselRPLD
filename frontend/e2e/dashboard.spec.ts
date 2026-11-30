@@ -31,10 +31,10 @@ test("login form authenticates and reveals the dashboard", async ({ page }) => {
   await expect(page.getByText("Total pekerjaan")).toBeVisible({ timeout: 30_000 });
 });
 
-test("dashboard loads with KPI cards and 6 tabs", async ({ page }) => {
+test("dashboard loads with KPI cards and 7 tabs", async ({ page }) => {
   await waitLoaded(page);
   await expect(page.getByText("Tingkat sukses")).toBeVisible();
-  for (const t of ["Ringkasan", "Konektivitas", "Pekerjaan", "Konflik", "Pemetaan", "Integrasi"]) {
+  for (const t of ["Ringkasan", "Konektivitas", "Pekerjaan", "Konflik", "Pemetaan", "Transformasi", "Integrasi"]) {
     await expect(page.getByRole("tab", { name: t })).toBeVisible();
   }
 });
@@ -95,5 +95,38 @@ test("dashboard has no serious accessibility violations", async ({ page }) => {
   expect(
     serious,
     "Pelanggaran a11y serius: " + JSON.stringify(serious.map((v) => v.id))
+  ).toEqual([]);
+});
+
+test("transform tab shows flow, before/after, and applied rules", async ({ page }) => {
+  await waitLoaded(page);
+  await page.getByRole("tab", { name: "Transformasi" }).click();
+  // Panel header + flow indicator present
+  await expect(page.getByText("Transformasi (pratinjau langsung)")).toBeVisible();
+  await expect(page.getByText("transform", { exact: true })).toBeVisible();
+  // Run preview with the default scenario (OpenMRS -> SATUSEHAT Observation)
+  await page.getByRole("button", { name: "Pratinjau transformasi" }).click();
+  // Before/after panels + applied rules appear
+  await expect(page.getByText("Sumber (sebelum)")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Hasil transform (sesudah)")).toBeVisible();
+  await expect(page.getByText(/Aturan yang diterapkan/)).toBeVisible();
+  // The LOINC mapping rule is rendered for the body_temp preset
+  await expect(page.getByText(/loinc-mapped\(body_temp->8310-5\)/)).toBeVisible();
+});
+
+test("transform tab has no serious accessibility violations", async ({ page }) => {
+  await waitLoaded(page);
+  await page.getByRole("tab", { name: "Transformasi" }).click();
+  await page.getByRole("button", { name: "Pratinjau transformasi" }).click();
+  await expect(page.getByText("Sumber (sebelum)")).toBeVisible({ timeout: 15_000 });
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  const serious = results.violations.filter(
+    (v) => v.impact === "serious" || v.impact === "critical"
+  );
+  expect(
+    serious,
+    "Pelanggaran a11y serius (transform): " + JSON.stringify(serious.map((v) => v.id))
   ).toEqual([]);
 });

@@ -81,13 +81,14 @@ Yang ditunjukkan skrip:
 
 ## 3. Skenario B — Dashboard (FR-13/14/15)
 Buka http://localhost:3000 → **login** dengan `admin` / `admin123` (form login, panel
-ilustrasi medis). Setelah masuk, UI **shadcn/ui + Tailwind + Recharts**, responsif, lolos audit antislop; tunjukkan 6 tab:
+ilustrasi medis). Setelah masuk, UI **shadcn/ui + Tailwind + Recharts**, responsif, lolos audit antislop; tunjukkan 7 tab:
 1. **Ringkasan** — 4 kartu metrik, **bar kesehatan antrean** per status, bar *beban per resource*, **tren job per jam**, dan daftar **Perlu perhatian** dengan tombol Retry.
 2. **Konektivitas** — kartu 3 sistem + tombol **Cek konektivitas** (klik → status `HTTP 200`/error inline).
 3. **Pekerjaan** — riwayat job + filter status + tombol **Retry** untuk `needs_review/failed_temp/failed_perm`.
 4. **Konflik** — kartu konflik + tombol **Tandai selesai** (resolve manual).
 5. **Pemetaan** — pemetaan identitas lintas sistem + pencarian & filter tipe identifier.
-6. **Integrasi** — **Inbound SATUSEHAT** (baca Patient by IHS) dan **SSRME CHLink/SHLink**.
+6. **Transformasi** — **pratinjau transform live**: pilih skenario/arah (mis. OpenMRS→SATUSEHAT), lihat indikator alur `Sumber → transform → Tujuan`, panel **before/after** JSON, dan daftar **aturan yang diterapkan** (mis. `body_temp → LOINC 8310-5`). Read-only. Ada preset **Encounter → transaction Bundle (real)** untuk memperlihatkan pembentukan Bundle Encounter+Condition.
+7. **Integrasi** — **Inbound SATUSEHAT** (baca Patient by IHS) dan **SSRME CHLink/SHLink**.
 
 **Tangkapan layar (lampiran):**
 | Tab | Gambar |
@@ -173,7 +174,7 @@ docker compose stop scheduler
 powershell -ExecutionPolicy Bypass -File scripts/test-all.ps1
 docker compose start scheduler
 ```
-Hasil: **unit 81 · integration 21 · e2e 3 = 105 passed** + dashboard **8** Playwright.
+Hasil: **unit 111 · integration 21 · e2e 3 = 135 passed** + dashboard **10** Playwright.
 
 ---
 
@@ -200,8 +201,8 @@ docker compose exec backend python seed.py
 ## 10. Checklist “lulus demo”
 - [ ] Stack naik, `/health` OK, dashboard HTTP 200.
 - [ ] Skenario A: 5 job `success`, data muncul di target.
-- [ ] Skenario B: 5 halaman dashboard + cek konektivitas + retry.
+- [ ] Skenario B: 7 tab dashboard (termasuk **Transformasi** before/after) + cek konektivitas + retry.
 - [ ] Skenario C: dua arah + konflik tercatat.
 - [ ] Skenario D: SATUSEHAT sandbox 201 Created (probe & otomatis).
 - [ ] Skenario E: failed_temp → success.
-- [ ] Skenario F: 105 test passed.
+- [ ] Skenario F: 135 test passed.

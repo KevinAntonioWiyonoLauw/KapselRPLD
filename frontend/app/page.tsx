@@ -38,6 +38,7 @@ import {
 
 import { API_BASE, apiGet, apiPost, logout as apiLogout, getSession } from "../lib/api";
 import LoginForm from "../components/LoginForm";
+import TransformPanel from "../components/TransformPanel";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -564,6 +565,9 @@ export default function Home() {
               <TabsTrigger value="mappings" className="min-h-[40px] flex-1 sm:flex-none">
                 Pemetaan
               </TabsTrigger>
+              <TabsTrigger value="transform" className="min-h-[40px] flex-1 sm:flex-none">
+                Transformasi
+              </TabsTrigger>
               <TabsTrigger value="integrations" className="min-h-[40px] flex-1 sm:flex-none">
                 Integrasi
               </TabsTrigger>
@@ -1079,6 +1083,10 @@ export default function Home() {
           </TabsContent>
 
           {/* INTEGRATIONS */}
+          <TabsContent value="transform" className="mt-5">
+            <TransformPanel />
+          </TabsContent>
+
           <TabsContent value="integrations" className="mt-5">
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <Panel
