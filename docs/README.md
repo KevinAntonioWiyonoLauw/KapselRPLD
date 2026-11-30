@@ -8,6 +8,9 @@ Indeks dokumen. Mulai dari `README` di root repo untuk quickstart, lalu pilih do
 | [../README.md](../README.md) | Ringkasan proyek, quickstart, mode (mock/sandbox/real), struktur repo |
 | [PANDUAN-DEMO.md](PANDUAN-DEMO.md) | Skenario demo langkah demi langkah (A–F) + checklist "lulus demo" |
 | [runbook.md](runbook.md) | Menjalankan, log, reset data, troubleshooting, EHR asli |
+| [manual/bab-01-instalasi-sizing.md](manual/bab-01-instalasi-sizing.md) | Manual RS Bab 01 — instalasi, sizing, TLS, backup (#62) |
+| [manual/bab-02-referensi-konfigurasi.md](manual/bab-02-referensi-konfigurasi.md) | Manual RS Bab 02 — referensi semua env var + mode (#63) |
+| [manual/bab-03-onboarding-rumah-sakit.md](manual/bab-03-onboarding-rumah-sakit.md) | Manual RS Bab 03 — onboarding RS: sistem, mapping, LOINC, uji E2E (#64) |
 
 ## Untuk pengembang
 | Dokumen | Isi |
