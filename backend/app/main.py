@@ -6,7 +6,7 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import audit, auth, conflicts, health, inbound, jobs, mappings, metrics, ssrme, systems
+from app.api import audit, auth, conflicts, health, inbound, jobs, mappings, metrics, ssrme, systems, transform
 from app.config import settings
 from app.db.session import init_db
 from app.logging_setup import configure_logging
@@ -56,6 +56,7 @@ app.include_router(metrics.router, prefix="/api/v1")
 app.include_router(audit.router, prefix="/api/v1")
 app.include_router(inbound.router, prefix="/api/v1")
 app.include_router(ssrme.router, prefix="/api/v1")
+app.include_router(transform.router, prefix="/api/v1")
 
 
 @app.on_event("startup")

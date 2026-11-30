@@ -74,6 +74,7 @@ Kolom **Peran** = peran minimum yang dibutuhkan.
 | POST | `/satusehat/inbound/pull` | operator | jalankan semua inbound policy sekali |
 | POST | `/ssrme/chlink` | operator | buat CHLink (consent) SSRME |
 | POST | `/ssrme/shlink` | operator | buat SHLink (akses RME / darurat) SSRME |
+| POST | `/transform/preview` | viewer | pratinjau hasil transformasi + aturan (read-only) |
 
 ## Contoh curl per grup
 
@@ -152,6 +153,34 @@ curl -s -X POST -H "$H" -H 'Content-Type: application/json' $B/ssrme/shlink -d '
   "practitioner_id":"10009880010","practitioner_name":"dr. Contoh",
   "organization_id":"<ORG_ID>","organization_name":"STAGING","emergency":true}'
 ```
+
+### Transform preview (read-only)
+```bash
+curl -s -X POST -H "$H" -H 'Content-Type: application/json' $B/transform/preview -d '{
+  "resource": {"resourceType":"Observation","status":"final",
+               "code":{"text":"body_temp"},"valueQuantity":{"value":37.5}},
+  "target_system": "satusehat",
+  "context": {"patient_ref": "Patient/1", "encounter_ref": "Encounter/9"}}'
+```
+Response: `{"source": ..., "transformed": ..., "rules_applied": ["observation.code:loinc-mapped(body_temp->8310-5)", ...], "path": "generic"}`.
+Tidak menyentuh DB/sistem target; `target_system` wajib `openmrs|openemr|satusehat`; resource tidak didukung → `422`.
+
+**Jalur SATUSEHAT real (transaction Bundle).** Tambahkan `context.satusehat_mode`
+= `sandbox`/`production` untuk melihat hasil persis seperti yang dikirim ke API
+SATUSEHAT (`satusehat_builder.py`): Encounter → **transaction Bundle
+Encounter+Condition** (satu Condition per diagnosis ICD-10), Observation →
+Observation siap-kirim (LOINC + `issued` + subjek IHS). Tetap **tanpa jaringan**
+(Location memakai id placeholder). Contoh:
+
+```bash
+curl -s -X POST -H "$H" -H 'Content-Type: application/json' $B/transform/preview -d '{
+  "resource": {"resourceType":"Encounter","status":"finished",
+               "diagnoses":[{"code":"J06.9","display":"Acute URI"}]},
+  "target_system": "satusehat",
+  "context": {"satusehat_mode":"sandbox","patient_ihs":"100000030009"}}'
+# -> {"path":"satusehat-builder","transformed":{...Bundle...},"rules_applied":[...]}
+```
+Tanpa `context.satusehat_mode` → jalur generik (`"path":"generic"`, perilaku lama).
 
 ## Kode status & error
 - `401` token tidak ada/tidak valid; `403` peran tidak mencukupi.
