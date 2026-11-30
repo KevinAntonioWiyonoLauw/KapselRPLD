@@ -68,9 +68,10 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://middleware:change_me_db@db:5432/middleware}
     ports:
-      - "8000:8000"
+      # Host port via APP_PORT (default 8000) to avoid host-side conflicts.
+      - "${APP_PORT:-8000}:8000"
     volumes:
-      - ./fixtures:/app/fixtures:ro
+      - ./fixtures:/app/fixtures:ro,z
     depends_on:
       db:
         condition: service_healthy
@@ -112,7 +113,7 @@ services:
   dashboard:
     build: ./frontend
     environment:
-      NEXT_PUBLIC_API_BASE: http://localhost:8000
+      NEXT_PUBLIC_API_BASE: http://localhost:${APP_PORT:-8000}
       BACKEND_INTERNAL_URL: http://backend:8000
       NEXT_PUBLIC_SATUSEHAT_ORG_ID: ${SATUSEHAT_ORG_ID:-}
     ports:
