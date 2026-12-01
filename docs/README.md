@@ -10,7 +10,10 @@ Indeks dokumen. Mulai dari `README` di root repo untuk quickstart, lalu pilih do
 | [runbook.md](runbook.md) | Menjalankan, log, reset data, troubleshooting, EHR asli |
 | [manual/bab-01-instalasi-sizing.md](manual/bab-01-instalasi-sizing.md) | Manual RS Bab 01 — instalasi, sizing, TLS, backup (#62) |
 | [manual/bab-02-referensi-konfigurasi.md](manual/bab-02-referensi-konfigurasi.md) | Manual RS Bab 02 — referensi semua env var + mode (#63) |
-| [manual/bab-03-onboarding-rumah-sakit.md](manual/bab-03-onboarding-rumah-sakit.md) | Manual RS Bab 03 — onboarding RS: sistem, mapping, LOINC, uji E2E (#64) |
+| [manual/bab-03-onboarding-rumah-sakit.md](manual/bab-03-onboarding-rumah-sakit.md) | Manual RS Bab 03 - onboarding RS: sistem, mapping, LOINC, uji E2E (#64) |
+| [manual/bab-04-panduan-pengguna.md](manual/bab-04-panduan-pengguna.md) | Manual RS Bab 04 - panduan pengguna dashboard: login, 7 tab, status, retry, transform (#65) |
+| [manual/bab-05-admin-keamanan.md](manual/bab-05-admin-keamanan.md) | Manual RS Bab 05 - admin & keamanan: RBAC, token, inbound policy, retensi, hardening (#66) |
+| [manual/bab-06-troubleshooting.md](manual/bab-06-troubleshooting.md) | Manual RS Bab 06 - troubleshooting: status, kategori error, masalah umum (#67) |
 
 ## Untuk pengembang
 | Dokumen | Isi |

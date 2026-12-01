@@ -65,6 +65,47 @@ Implementasi: `POST /jobs/enqueue` menerima `source_system` & `target_system` be
 inbound lewat `services/inbound.py` + `POST /satusehat/inbound/pull`. Identitas lintas
 sistem (mis. OpenEMR ↔ SATUSEHAT) memakai `identifier_mapping` terverifikasi.
 
+## Alur transformasi per arah
+
+Transformasi bersifat **deterministik per target** (`core/transform.py`) + jalur khusus
+SATUSEHAT real (`core/satusehat_builder.py`). Urutan proses:
+`identity → transform → validate(target) → search-before-create → create`.
+
+**a) OpenMRS/OpenEMR → SATUSEHAT (outbound)**
+```
+Patient      --identity--> IHS  --transform--> identifier IHS (+NIK)
+Encounter    --transform--> transaction Bundle: Encounter + Condition (per diagnosis ICD-10)
+Observation  --transform--> code→LOINC, unit→UCUM, subject→Patient/{IHS}, +issued
+```
+
+**b) SATUSEHAT → OpenMRS/OpenEMR (inbound selektif, policy)**
+```
+SATUSEHAT Observation --policy(filter)--> pull --> subject→pasien lokal --> create di EHR
+```
+
+**c) OpenMRS ↔ OpenEMR (bidirectional)**
+```
+Patient      : identifier dinormalisasi (OpenMRS: use=official+type+system+location;
+               OpenEMR: name use=official)
+Encounter    : (OpenMRS) Encounter.type wajib (UUID encounter-type); subject→Patient/{local-id}
+Observation  : (OpenEMR) category=vital-signs; subject/encounter→referensi lokal
+```
+
+**Contoh before/after (Observation → SATUSEHAT):**
+```jsonc
+// SEBELUM (sumber)
+{"resourceType":"Observation","status":"final","code":{"text":"body_temp"},
+ "valueQuantity":{"value":36.8,"unit":"Cel"}}
+// SESUDAH (transform, target SATUSEHAT)
+{"resourceType":"Observation","status":"final",
+ "code":{"coding":[{"system":"http://loinc.org","code":"8310-5","display":"Body temperature"}],"text":"Body temperature"},
+ "valueQuantity":{"value":36.8,"unit":"Cel","system":"http://unitsofmeasure.org","code":"Cel"},
+ "subject":{"reference":"Patient/100000030009"}}
+```
+
+> Aturan yang diterapkan juga bisa dilihat **live** di dashboard → tab **Transformasi**
+> (endpoint read-only `POST /api/v1/transform/preview`, mengembalikan `rules_applied`).
+
 ## Prinsip kunci
 
 - Sumber kebenaran data klinis tetap di EHR; middleware simpan metadata saja.
