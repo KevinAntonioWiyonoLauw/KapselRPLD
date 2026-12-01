@@ -1,4 +1,4 @@
-import { test, expect, Page } from "@playwright/test";
+﻿import { test, expect, Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 // Dashboard e2e + accessibility tests (#19), updated for the login form.
@@ -157,4 +157,47 @@ test("help dialog has no serious accessibility violations", async ({ page }) => 
     serious,
     "Pelanggaran a11y serius (bantuan): " + JSON.stringify(serious.map((v) => v.id))
   ).toEqual([]);
+});
+
+// --- Mobile layout (R-03 / antislop-layoutmobile) ---
+test.describe("mobile layout", () => {
+  test("no horizontal overflow across all tabs @mobile", async ({ page }) => {
+    await waitLoaded(page);
+    const tabs = ["Ringkasan", "Konektivitas", "Pekerjaan", "Konflik", "Pemetaan", "Transformasi", "Integrasi"];
+    for (const t of tabs) {
+      await page.getByRole("tab", { name: t }).click();
+      await page.waitForTimeout(250);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      );
+      expect(overflow, `horizontal overflow on tab "${t}" (px)`).toBeLessThanOrEqual(0);
+    }
+    // Header is compact: not a tall stacked block eating the screen.
+    const box = await page.locator("header").boundingBox();
+    expect(box!.height, "header height on mobile").toBeLessThan(120);
+  });
+
+  test("mobile actions menu opens, has items, and closes @mobile", async ({ page }) => {
+    await waitLoaded(page);
+    await page.getByRole("button", { name: "Menu aksi" }).click();
+    const menu = page.locator("#mobile-actions-menu");
+    await expect(menu).toBeVisible();
+    await expect(menu.getByText("Bantuan")).toBeVisible();
+    await expect(menu.getByText("Keluar")).toBeVisible();
+    // Escape closes it (R-32).
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+  });
+
+  test("mobile has no serious accessibility violations @mobile", async ({ page }) => {
+    await waitLoaded(page);
+    await page.waitForLoadState("networkidle");
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa"])
+      .analyze();
+    const serious = results.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical"
+    );
+    expect(serious, "mobile a11y: " + JSON.stringify(serious.map((v) => v.id))).toEqual([]);
+  });
 });

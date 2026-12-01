@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -17,6 +17,7 @@ import {
   Loader2,
   LogOut,
   Moon,
+  MoreHorizontal,
   PlugZap,
   RefreshCw,
   Search,
@@ -131,6 +132,8 @@ export default function Home() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [tab, setTab] = useState("overview");
   const [helpOpen, setHelpOpen] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const actionsRef = useRef<HTMLDivElement>(null);
   const [metrics, setMetrics] = useState<any>(null);
   const [systems, setSystems] = useState<any[]>([]);
   const [jobs, setJobs] = useState<any[]>([]);
@@ -395,6 +398,25 @@ export default function Home() {
     if (conflictPage > conflictTotalPages) setConflictPage(conflictTotalPages);
   }, [conflictPage, conflictTotalPages]);
 
+  // Mobile actions menu: close on Escape or outside click (R-26/R-32).
+  useEffect(() => {
+    if (!actionsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setActionsOpen(false);
+    };
+    const onClick = (e: MouseEvent) => {
+      if (actionsRef.current && !actionsRef.current.contains(e.target as Node)) {
+        setActionsOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onClick);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onClick);
+    };
+  }, [actionsOpen]);
+
   const successCount = metrics?.by_status?.success ?? 0;
   const totalJobs = metrics?.total_jobs ?? 0;
   const successRate = metrics?.success_rate_percent ?? 0;
@@ -423,82 +445,165 @@ export default function Home() {
         Lewati ke konten
       </a>
 
-      {/* Header / landmark banner */}
-      <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
-        <div className="mx-auto flex max-w-[1180px] flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-3">
+      {/* Header / landmark banner. Mobile: satu baris ringkas (brand + tema + menu
+          aksi), tidak sticky agar tidak menutupi konten (R-03). Desktop (lg): penuh
+          & sticky seperti semula. */}
+      <header className="relative z-30 border-b border-border bg-background/90 backdrop-blur lg:sticky lg:top-0">
+        <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:py-4">
+          <div className="flex min-w-0 items-center gap-3">
             <span
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground sm:h-11 sm:w-11"
               aria-hidden="true"
             >
-              <Activity className="h-6 w-6" />
+              <Activity className="h-5 w-5 sm:h-6 sm:w-6" />
             </span>
             <div className="min-w-0">
-              <h1 className="truncate text-lg font-semibold tracking-tight">
+              <h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">
                 Console Interoperabilitas FHIR
               </h1>
-              <p className="text-xs text-muted-foreground">
+              <p className="hidden text-xs text-muted-foreground sm:block">
                 OpenMRS, OpenEMR, dan SATUSEHAT · HL7 FHIR R4
               </p>
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            {role && (
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium",
-                  role === "admin" && "border-primary/50 bg-primary/10 text-foreground",
-                  role === "operator" && "border-amber-500/50 bg-amber-500/10 text-foreground",
-                  role === "viewer" && "border-border bg-muted text-foreground"
-                )}
-                aria-label={`Peran saat ini: ${role}`}
-              >
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                {role}
-              </span>
-            )}
-            <Button
-              onClick={loadAll}
-              disabled={loading}
-              className="min-h-[44px] sm:min-h-9"
-            >
-              <RefreshCw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} aria-hidden="true" />
-              Muat ulang
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => setHelpOpen(true)}
-              className="min-h-[44px] sm:min-h-9"
-              aria-label="Buka bantuan"
-              title="Bantuan & manual"
-            >
-              <LifeBuoy className="mr-2 h-4 w-4" aria-hidden="true" />
-              Bantuan
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={toggleTheme}
-              className="min-h-[44px] w-11 sm:min-h-9"
-              aria-label={theme === "dark" ? "Aktifkan mode terang" : "Aktifkan mode gelap"}
-              title={theme === "dark" ? "Mode terang" : "Mode gelap"}
-            >
-              {theme === "dark" ? (
-                <Sun className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Moon className="h-4 w-4" aria-hidden="true" />
+          <div className="flex shrink-0 items-center gap-2">
+            {/* Desktop: full action row */}
+            <div className="hidden items-center gap-2 md:flex">
+              {role && (
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium",
+                    role === "admin" && "border-primary/50 bg-primary/10 text-foreground",
+                    role === "operator" && "border-amber-500/50 bg-amber-500/10 text-foreground",
+                    role === "viewer" && "border-border bg-muted text-foreground"
+                  )}
+                  aria-label={`Peran saat ini: ${role}`}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  {role}
+                </span>
               )}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={handleLogout}
-              className="min-h-[44px] sm:min-h-9"
-              aria-label="Keluar"
-            >
-              <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />
-              Keluar
-            </Button>
+              <Button onClick={loadAll} disabled={loading} className="min-h-[44px] sm:min-h-9">
+                <RefreshCw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} aria-hidden="true" />
+                Muat ulang
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => setHelpOpen(true)}
+                className="min-h-[44px] sm:min-h-9"
+                aria-label="Buka bantuan"
+                title="Bantuan & manual"
+              >
+                <LifeBuoy className="mr-2 h-4 w-4" aria-hidden="true" />
+                Bantuan
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={toggleTheme}
+                className="min-h-[44px] w-11 sm:min-h-9"
+                aria-label={theme === "dark" ? "Aktifkan mode terang" : "Aktifkan mode gelap"}
+                title={theme === "dark" ? "Mode terang" : "Mode gelap"}
+              >
+                {theme === "dark" ? (
+                  <Sun className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Moon className="h-4 w-4" aria-hidden="true" />
+                )}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={handleLogout}
+                className="min-h-[44px] sm:min-h-9"
+                aria-label="Keluar"
+              >
+                <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />
+                Keluar
+              </Button>
+            </div>
+
+            {/* Mobile: tema + menu aksi (disclosure) */}
+            <div className="flex items-center gap-2 md:hidden">
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={toggleTheme}
+                className="min-h-[44px] w-11"
+                aria-label={theme === "dark" ? "Aktifkan mode terang" : "Aktifkan mode gelap"}
+                title={theme === "dark" ? "Mode terang" : "Mode gelap"}
+              >
+                {theme === "dark" ? (
+                  <Sun className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Moon className="h-4 w-4" aria-hidden="true" />
+                )}
+              </Button>
+              <div className="relative" ref={actionsRef}>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={() => setActionsOpen((v) => !v)}
+                  className="min-h-[44px] w-11"
+                  aria-label="Menu aksi"
+                  aria-haspopup="true"
+                  aria-expanded={actionsOpen}
+                  aria-controls="mobile-actions-menu"
+                >
+                  <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+                </Button>
+                {actionsOpen && (
+                  <div
+                    id="mobile-actions-menu"
+                    className="absolute right-0 top-full z-30 mt-2 w-56 rounded-md border border-border bg-card p-1.5 shadow-lg"
+                  >
+                    {role && (
+                      <div
+                        className="flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-muted-foreground"
+                        aria-label={`Peran saat ini: ${role}`}
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                        Peran: {role}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsOpen(false);
+                        loadAll();
+                      }}
+                      disabled={loading}
+                      className="flex min-h-[44px] w-full items-center gap-2 rounded px-2.5 text-sm text-foreground hover:bg-accent disabled:opacity-50"
+                    >
+                      <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} aria-hidden="true" />
+                      Muat ulang
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsOpen(false);
+                        setHelpOpen(true);
+                      }}
+                      className="flex min-h-[44px] w-full items-center gap-2 rounded px-2.5 text-sm text-foreground hover:bg-accent"
+                    >
+                      <LifeBuoy className="h-4 w-4" aria-hidden="true" />
+                      Bantuan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsOpen(false);
+                        handleLogout();
+                      }}
+                      className="flex min-h-[44px] w-full items-center gap-2 rounded px-2.5 text-sm text-foreground hover:bg-accent"
+                    >
+                      <LogOut className="h-4 w-4" aria-hidden="true" />
+                      Keluar
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </header>
@@ -795,15 +900,15 @@ export default function Home() {
                   {systems.map((s) => {
                     const st = checkState[s.name] || { status: "idle" as const };
                     return (
-                      <div key={s.id} className="rounded-lg border border-border bg-card p-4">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <Server className="h-4 w-4 text-primary" aria-hidden="true" />
-                            <span className="font-medium capitalize">{s.name}</span>
+                      <div key={s.id} className="min-w-0 rounded-lg border border-border bg-card p-4">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <Server className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                            <span className="truncate font-medium capitalize">{s.name}</span>
                           </div>
                           <Badge variant="outline">{s.system_type}</Badge>
                         </div>
-                        <p className="mt-2 truncate font-mono text-xs text-muted-foreground" title={s.fhir_base_url}>
+                        <p className="mt-2 break-all font-mono text-xs text-muted-foreground" title={s.fhir_base_url}>
                           {s.fhir_base_url}
                         </p>
                         <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
