@@ -17,8 +17,8 @@ Import collection + **kedua** environment ke Postman, lalu pilih salah satu di k
 
 | Environment | baseUrl (middleware) | openmrsUrl | openemrUrl | satusehatUrl |
 |-------------|----------------------|-----------|-----------|--------------|
-| **Local (mock)** | `http://localhost:8000` | `:8100/openmrs` | `:8100/openemr` | `:8200/fhir-r4/v1` |
-| **Real (sandbox)** | `http://localhost:8000` | `:8090/openmrs/ws/fhir2/R4` | `:8081/apis/default/fhir` | `api-satusehat-stg…/fhir-r4/v1` |
+| **Local (mock)** | `http://localhost:8001` | `:8100/openmrs` | `:8100/openemr` | `:8200/fhir-r4/v1` |
+| **Real (sandbox)** | `http://localhost:8001` | `:8090/openmrs/ws/fhir2/R4` | `:8081/apis/default/fhir` | `api-satusehat-stg…/fhir-r4/v1` |
 
 - **Local (mock)** — demo & test yang **andal/berulang** (offline, tanpa kredensial).
   `.env`: `OPENMRS_MODE=mock`, `OPENEMR_MODE=mock`, `SATUSEHAT_MODE=mock`.
@@ -28,10 +28,12 @@ Import collection + **kedua** environment ke Postman, lalu pilih salah satu di k
   Perlu pasien **IHS valid**; **jangan** dijalankan berulang ke SATUSEHAT sandbox
   (membuat resource nyata di staging).
 
-> Panggilan **middleware** (`baseUrl` = `localhost:8000`) **sama** di kedua environment —
-> yang berubah hanya **mode di `.env`** (menentukan ke mana middleware meneruskan) dan URL
-> sistem langsung (untuk inspeksi). Jadi alur A–F dijalankan identik; hanya backend-nya
-> yang bicara ke sistem nyata.
+> **baseUrl mengikuti `APP_PORT`.** Default `8000`, tetapi bila port 8000 di host dipakai
+> layanan lain, set `APP_PORT=8001` di `.env` (lihat Bab 01). Environment di repo memakai
+> **`:8001`**. Sesuaikan `baseUrl` bila `APP_PORT`-mu berbeda. Panggilan **middleware**
+> (`baseUrl`) **sama** di kedua environment — yang berubah hanya **mode di `.env`** (ke mana
+> middleware meneruskan) dan URL sistem langsung (untuk inspeksi). Alur A–F dijalankan
+> identik; hanya backend-nya yang bicara ke sistem nyata.
 
 > Akses **langsung** ke `satusehatUrl` di environment Real butuh Bearer token OAuth
 > (`client_credentials`). Request B5 (verifikasi Observation di SATUSEHAT) hanya berjalan
