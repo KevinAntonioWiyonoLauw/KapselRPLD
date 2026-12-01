@@ -7,7 +7,7 @@
 | Unit (transform, transform trace `rules_applied`, transform preview API (generik + jalur SATUSEHAT builder), validation, terminology, idempotency, satusehat_builder, conflict-version, observation-key, error-normalization, openemr adapter, openmrs transform, profile-gate, inbound helpers, ssrme, security middleware, audit fixes) | `backend/tests/unit` | 111 | ✅ lulus |
 | Integration (adapter → mock, error-classification, conflict-version DB, observation idempotency, openemr pipeline, openmrs pipeline, satusehat condition, satusehat source-agnostic (OpenEMR→SATUSEHAT), profile-gate DB, inbound policy DB, **inbound transform + patient mapping**, **enqueue idempotent option**, migrations) | `backend/tests/integration` | 25 | ✅ lulus |
 | End-to-end (API, dua arah, konflik) | `backend/tests/e2e` | 3 | ✅ lulus |
-| Dashboard e2e + a11y (Playwright + axe) | `frontend/e2e` | 10 | ✅ lulus |
+| Dashboard e2e + a11y (Playwright + axe) | `frontend/e2e` | 15 | ✅ lulus |
 
 Cara jalankan: `scripts/test-all.ps1` (lihat `docs/runbook.md`).
 
@@ -39,7 +39,7 @@ Cara jalankan: `scripts/test-all.ps1` (lihat `docs/runbook.md`).
 | Integration | 25 | adapter→mock + error-classification F2 + conflict-version F4 (DB) + observation idempotency (DB) + openemr pipeline (Encounter→Observation) + openmrs pipeline (identifier preferred + Encounter.type UUID + subject→uuid) + satusehat condition pipeline (semua diagnosis → Condition) + **satusehat source-agnostic (OpenEMR→SATUSEHAT + seed mapping)** + profile-gate (invalid→needs_review, valid→delivered) + inbound policy (tarik + idempotent) + **inbound transform (subject IHS→local + LOINC + mapping pasien)** + **enqueue idempotent option (default dedupe, false = job baru)** + Alembic (drift check, version table) |
 | E2E | 3 | health, Patient OpenMRS→OpenEMR, conflict detection |
 
-> Total **139 test lulus** (111 + 25 + 3) + **10** Playwright dashboard = **149**. Lihat `docs/AUDIT.md` untuk status perbaikan temuan audit (F1–F4).
+> Total **139 test lulus** (111 + 25 + 3) + **15** Playwright dashboard (desktop + mobile) = **154**. Lihat `docs/AUDIT.md` untuk status perbaikan temuan audit (F1–F4).
 
 ## Coverage
 CI menjalankan **unit + integration** dengan `pytest-cov` dan **gate** `--cov-fail-under=50`
@@ -54,10 +54,10 @@ docker run --rm --network kapselrpld_default -v "$PWD/backend:/app" -v "$PWD/moc
 ```
 
 ## Dashboard e2e + accessibility (Playwright)
-Suite `frontend/e2e` (job CI `e2e-dashboard`) menjalankan 10 test terhadap dashboard
-yang berjalan: **login form** (kredensial benar/salah) + logout, load + 7 tab, navigasi
+Suite `frontend/e2e` (job CI `e2e-dashboard`) menjalankan 15 test terhadap dashboard
+yang berjalan (project **chromium** desktop + **mobile** Pixel 5): **login form** (kredensial benar/salah) + logout, load + 7 tab, navigasi
 tab, dark mode (toggle + persist lintas reload), badge peran, **tab Transformasi
-(pratinjau: alur + before/after + aturan)**, dan **axe-core** pada halaman login,
+(pratinjau: alur + before/after + aturan)**, **layout mobile (tidak ada overflow di semua tab, header ringkas, menu aksi buka/tutup)**, dan **axe-core** pada halaman login,
 dashboard & tab Transformasi (gagal bila ada pelanggaran serious/critical). Akun demo:
 `admin`/`admin123` (dari `.env`). Jalankan lokal:
 ```bash
