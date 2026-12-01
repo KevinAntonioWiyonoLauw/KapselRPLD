@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "KapselRPLD — Flow Presentasi (Hub: OpenMRS <-> OpenEMR <-> SATUSEHAT)",
-    "description": "SATU alur utuh sesuai tujuan aplikasi (middleware FHIR hub).\n\nUrutan: 00 Persiapan -> 01 Mapping Identitas (WAJIB) -> 02 OpenMRS->OpenEMR -> 03 OpenMRS->SATUSEHAT (Patient->Encounter->Observation) -> 04 OpenEMR->SATUSEHAT -> 05 Idempotency -> 06 Inbound (opsional) -> 07 Bukti & Audit.\n\nGunakan environment 'KapselRPLD — Real (sandbox)'. baseUrl mengikuti APP_PORT (default repo: http://localhost:8001). Prasyarat: backend hidup, mode real/sandbox, pasien IHS valid (100000030009).",
+    "description": "SATU alur utuh sesuai tujuan aplikasi (middleware/adapter = JEMBATAN).\n\nUrutan: 00 Persiapan -> 01 Mapping Identitas (WAJIB) -> 02 OpenMRS->OpenEMR -> 03 OpenMRS->SATUSEHAT (Patient->Encounter->Observation) -> 04 OpenEMR->SATUSEHAT -> 05 Idempotency -> 06 Inbound (opsional) -> 07 Bukti & Audit.\n\nFolder 02-04 memakai \"idempotent\": false sehingga SETIAP RUN membuat job BARU (tidak 'already exists'). Folder 05 khusus memperlihatkan idempotency (kirim ulang = di-skip).\n\nGunakan environment 'KapselRPLD — Real (sandbox)'. baseUrl mengikuti APP_PORT (default repo: http://localhost:8001). Prasyarat: backend hidup, mode real/sandbox, pasien IHS valid (100000030009).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -315,7 +315,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"openemr\",\n  \"resource\": {\n    \"resourceType\": \"Patient\",\n    \"identifier\": [\n      {\n        \"system\": \"http://openmrs.org/mrn\",\n        \"value\": \"{{patientMrn}}\"\n      }\n    ],\n    \"name\": [\n      {\n        \"family\": \"Santoso\",\n        \"given\": [\n          \"Budi\"\n        ]\n      }\n    ],\n    \"gender\": \"male\",\n    \"birthDate\": \"1985-04-12\"\n  }\n}",
+              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"openemr\",\n  \"resource\": {\n    \"resourceType\": \"Patient\",\n    \"identifier\": [\n      {\n        \"system\": \"http://openmrs.org/mrn\",\n        \"value\": \"{{patientMrn}}\"\n      }\n    ],\n    \"name\": [\n      {\n        \"family\": \"Santoso\",\n        \"given\": [\n          \"Budi\"\n        ]\n      }\n    ],\n    \"gender\": \"male\",\n    \"birthDate\": \"1985-04-12\"\n  },\n  \"idempotent\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -412,7 +412,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"satusehat\",\n  \"resource\": {\n    \"resourceType\": \"Patient\",\n    \"identifier\": [\n      {\n        \"system\": \"http://openmrs.org/mrn\",\n        \"value\": \"{{patientMrn}}\"\n      }\n    ],\n    \"name\": [\n      {\n        \"family\": \"Santoso\",\n        \"given\": [\n          \"Budi\"\n        ]\n      }\n    ],\n    \"gender\": \"male\",\n    \"birthDate\": \"1985-04-12\"\n  }\n}",
+              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"satusehat\",\n  \"resource\": {\n    \"resourceType\": \"Patient\",\n    \"identifier\": [\n      {\n        \"system\": \"http://openmrs.org/mrn\",\n        \"value\": \"{{patientMrn}}\"\n      }\n    ],\n    \"name\": [\n      {\n        \"family\": \"Santoso\",\n        \"given\": [\n          \"Budi\"\n        ]\n      }\n    ],\n    \"gender\": \"male\",\n    \"birthDate\": \"1985-04-12\"\n  },\n  \"idempotent\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -452,7 +452,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"satusehat\",\n  \"resource\": {\n    \"resourceType\": \"Encounter\",\n    \"status\": \"finished\",\n    \"subject\": {\n      \"reference\": \"Patient/{{patientMrn}}\"\n    },\n    \"diagnoses\": [\n      {\n        \"code\": \"J06.9\",\n        \"display\": \"Acute upper respiratory infection, unspecified\"\n      }\n    ]\n  }\n}",
+              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"satusehat\",\n  \"resource\": {\n    \"resourceType\": \"Encounter\",\n    \"status\": \"finished\",\n    \"subject\": {\n      \"reference\": \"Patient/{{patientMrn}}\"\n    },\n    \"diagnoses\": [\n      {\n        \"code\": \"J06.9\",\n        \"display\": \"Acute upper respiratory infection, unspecified\"\n      }\n    ]\n  },\n  \"idempotent\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -492,7 +492,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"satusehat\",\n  \"resource\": {\n    \"resourceType\": \"Observation\",\n    \"status\": \"final\",\n    \"subject\": {\n      \"reference\": \"Patient/{{patientMrn}}\"\n    },\n    \"code\": {\n      \"text\": \"body_temp\"\n    },\n    \"valueQuantity\": {\n      \"value\": 37.2,\n      \"unit\": \"Cel\"\n    }\n  }\n}",
+              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"satusehat\",\n  \"resource\": {\n    \"resourceType\": \"Observation\",\n    \"status\": \"final\",\n    \"subject\": {\n      \"reference\": \"Patient/{{patientMrn}}\"\n    },\n    \"code\": {\n      \"text\": \"body_temp\"\n    },\n    \"valueQuantity\": {\n      \"value\": 37.2,\n      \"unit\": \"Cel\"\n    }\n  },\n  \"idempotent\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -625,7 +625,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"source_system\": \"openemr\",\n  \"target_system\": \"satusehat\",\n  \"resource\": {\n    \"resourceType\": \"Patient\",\n    \"identifier\": [\n      {\n        \"system\": \"http://openmrs.org/mrn\",\n        \"value\": \"{{patientMrn}}\"\n      }\n    ],\n    \"name\": [\n      {\n        \"family\": \"Santoso\",\n        \"given\": [\n          \"Budi\"\n        ]\n      }\n    ],\n    \"gender\": \"male\",\n    \"birthDate\": \"1985-04-12\"\n  }\n}",
+              "raw": "{\n  \"source_system\": \"openemr\",\n  \"target_system\": \"satusehat\",\n  \"resource\": {\n    \"resourceType\": \"Patient\",\n    \"identifier\": [\n      {\n        \"system\": \"http://openmrs.org/mrn\",\n        \"value\": \"{{patientMrn}}\"\n      }\n    ],\n    \"name\": [\n      {\n        \"family\": \"Santoso\",\n        \"given\": [\n          \"Budi\"\n        ]\n      }\n    ],\n    \"gender\": \"male\",\n    \"birthDate\": \"1985-04-12\"\n  },\n  \"idempotent\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -665,7 +665,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"source_system\": \"openemr\",\n  \"target_system\": \"satusehat\",\n  \"resource\": {\n    \"resourceType\": \"Encounter\",\n    \"status\": \"finished\",\n    \"subject\": {\n      \"reference\": \"Patient/{{patientMrn}}\"\n    },\n    \"diagnoses\": [\n      {\n        \"code\": \"J06.9\",\n        \"display\": \"Acute URI\"\n      }\n    ]\n  }\n}",
+              "raw": "{\n  \"source_system\": \"openemr\",\n  \"target_system\": \"satusehat\",\n  \"resource\": {\n    \"resourceType\": \"Encounter\",\n    \"status\": \"finished\",\n    \"subject\": {\n      \"reference\": \"Patient/{{patientMrn}}\"\n    },\n    \"diagnoses\": [\n      {\n        \"code\": \"J06.9\",\n        \"display\": \"Acute URI\"\n      }\n    ]\n  },\n  \"idempotent\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -721,10 +721,10 @@
     },
     {
       "name": "05 · Idempotency (kirim ulang = otomatis di-skip)",
-      "description": "Kirim resource SAMA persis (identifier + version sama) -> middleware SKIP (cegah dobel di SATUSEHAT). Itu FITUR. Untuk memaksa tes BARU, naikkan 'version' (v2, v3, ...).",
+      "description": "Demo fitur anti-duplikat. Pakai version tetap 'idem-demo' + idempotent=true -> kiriman kedua mengembalikan job yang SAMA (skip). Lalu idempotent=false -> job baru. Folder 02-04 memakai idempotent=false supaya tiap Run selalu diproses baru.",
       "item": [
         {
-          "name": "5.1 Kirim ulang Patient sama (harus di-skip)",
+          "name": "5.1 Kirim Patient (idempotent=true, version=idem-demo)",
           "request": {
             "method": "POST",
             "header": [
@@ -739,7 +739,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"satusehat\",\n  \"resource\": {\n    \"resourceType\": \"Patient\",\n    \"identifier\": [\n      {\n        \"system\": \"http://openmrs.org/mrn\",\n        \"value\": \"{{patientMrn}}\"\n      }\n    ],\n    \"name\": [\n      {\n        \"family\": \"Santoso\",\n        \"given\": [\n          \"Budi\"\n        ]\n      }\n    ],\n    \"gender\": \"male\",\n    \"birthDate\": \"1985-04-12\"\n  }\n}",
+              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"satusehat\",\n  \"version\": \"idem-demo\",\n  \"resource\": {\n    \"resourceType\": \"Patient\",\n    \"identifier\": [\n      {\n        \"system\": \"http://openmrs.org/mrn\",\n        \"value\": \"{{patientMrn}}\"\n      }\n    ],\n    \"name\": [\n      {\n        \"family\": \"Santoso\",\n        \"given\": [\n          \"Budi\"\n        ]\n      }\n    ],\n    \"gender\": \"male\",\n    \"birthDate\": \"1985-04-12\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -747,7 +747,7 @@
               }
             },
             "url": "{{baseUrl}}/api/v1/jobs/enqueue",
-            "description": "Tanpa version -> key sama -> job yang SAMA (skip)."
+            "description": "Kirim pertama; simpan idemJobId."
           },
           "event": [
             {
@@ -756,15 +756,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('200', () => pm.response.to.have.status(200));",
-                  "const j = pm.response.json();",
-                  "pm.test('idempotent: job_id sama', () => pm.expect(j.job_id).to.eql(pm.collectionVariables.get('patientSSJobId')));"
+                  "pm.collectionVariables.set('idemJobId', pm.response.json().job_id);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "5.2 Kirim versi baru (version=v2, diproses)",
+          "name": "5.2 Kirim ulang SAMA (idempotent=true) -> di-skip (job_id sama)",
           "request": {
             "method": "POST",
             "header": [
@@ -779,7 +778,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"satusehat\",\n  \"version\": \"v2\",\n  \"resource\": {\n    \"resourceType\": \"Patient\",\n    \"identifier\": [\n      {\n        \"system\": \"http://openmrs.org/mrn\",\n        \"value\": \"{{patientMrn}}\"\n      }\n    ],\n    \"name\": [\n      {\n        \"family\": \"Santoso\",\n        \"given\": [\n          \"Budi\"\n        ]\n      }\n    ],\n    \"gender\": \"male\",\n    \"birthDate\": \"1985-04-12\"\n  }\n}",
+              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"satusehat\",\n  \"version\": \"idem-demo\",\n  \"resource\": {\n    \"resourceType\": \"Patient\",\n    \"identifier\": [\n      {\n        \"system\": \"http://openmrs.org/mrn\",\n        \"value\": \"{{patientMrn}}\"\n      }\n    ],\n    \"name\": [\n      {\n        \"family\": \"Santoso\",\n        \"given\": [\n          \"Budi\"\n        ]\n      }\n    ],\n    \"gender\": \"male\",\n    \"birthDate\": \"1985-04-12\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -787,7 +786,7 @@
               }
             },
             "url": "{{baseUrl}}/api/v1/jobs/enqueue",
-            "description": "version beda -> key beda -> job baru diproses."
+            "description": "Key sama -> job yang SAMA (skip). Ini bukti anti-duplikat."
           },
           "event": [
             {
@@ -796,17 +795,16 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('200', () => pm.response.to.have.status(200));",
-                  "const j = pm.response.json();",
-                  "pm.test('job baru (beda)', () => pm.expect(j.job_id).to.not.eql(pm.collectionVariables.get('patientSSJobId')));"
+                  "pm.test('idempotent: job_id sama', () => pm.expect(pm.response.json().job_id).to.eql(pm.collectionVariables.get('idemJobId')));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "5.3 Daftar job",
+          "name": "5.3 Kirim idempotent=false -> job BARU (beda)",
           "request": {
-            "method": "GET",
+            "method": "POST",
             "header": [
               {
                 "key": "Authorization",
@@ -817,8 +815,17 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/api/v1/jobs?limit=20",
-            "description": "Riwayat job (perhatikan duplikat di-skip)."
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"satusehat\",\n  \"version\": \"idem-demo\",\n  \"idempotent\": false,\n  \"resource\": {\n    \"resourceType\": \"Patient\",\n    \"identifier\": [\n      {\n        \"system\": \"http://openmrs.org/mrn\",\n        \"value\": \"{{patientMrn}}\"\n      }\n    ],\n    \"name\": [\n      {\n        \"family\": \"Santoso\",\n        \"given\": [\n          \"Budi\"\n        ]\n      }\n    ],\n    \"gender\": \"male\",\n    \"birthDate\": \"1985-04-12\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/jobs/enqueue",
+            "description": "idempotent=false -> lewati dedupe -> job baru diproses."
           },
           "event": [
             {
@@ -826,7 +833,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('200', () => pm.response.to.have.status(200));"
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('job baru (beda)', () => pm.expect(pm.response.json().job_id).to.not.eql(pm.collectionVariables.get('idemJobId')));"
                 ]
               }
             }
