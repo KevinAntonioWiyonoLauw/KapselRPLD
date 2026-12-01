@@ -22,11 +22,17 @@ Secara default API OpenEMR **nonaktif** (token endpoint menjawab `API is disable
 Aktifkan global berikut (bisa via UI Administration > Globals, atau SQL):
 
 ```bash
-docker exec <openemr-db-container> mysql -uroot -proot openemr -e \
- "UPDATE globals SET gl_value='1' WHERE gl_name IN ('rest_api','rest_fhir_api','rest_system_scopes_api');"
+docker exec <openemr-db-container> mysql --ssl-mode=DISABLED -uroot -proot openemr -e \
+ "UPDATE globals SET gl_value='1' WHERE gl_name IN ('rest_api','rest_fhir_api','rest_system_scopes_api','rest_portal_api','oauth_password_grant');"
 ```
 
 Helper: `powershell -File scripts/openemr-enable-api.ps1` (idempotent).
+
+> **TLS MySQL (penting).** MySQL 8 di `openemr-db` memakai sertifikat self-signed; client
+> MariaDB di container OpenEMR default menolak (`TLS/SSL error: Certificate verification
+> failure`). `docker-compose.ehr.yml` kini **memaksa plaintext**: server `--skip-ssl` +
+> mount `scripts/openemr/my.cnf` (`[client] skip-ssl`) ke `/etc/my.cnf` OpenEMR. Untuk
+> perintah `mysql` manual dari sisi db, tambahkan `--ssl-mode=DISABLED`.
 
 ## 3. Daftarkan klien OAuth2
 
