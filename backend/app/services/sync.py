@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import uuid
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
@@ -73,6 +74,7 @@ def enqueue_job(
     policy_id=None,
     source_resource_id: str | None = None,
     version: str = "",
+    idempotent: bool = True,
 ) -> SyncJob:
     source = get_system(db, source_name)
     target = get_system(db, target_name)
@@ -89,8 +91,11 @@ def enqueue_job(
     key = idempotency_key(source_name, target_name, rtype, str(src_id), version)
 
     existing = db.execute(select(SyncJob).where(SyncJob.idempotency_key == key)).scalar_one_or_none()
-    if existing:
+    if existing and idempotent:
         return existing
+    if not idempotent:
+        # Demo/uji: paksa job BARU setiap kali (lewati dedupe) dengan key unik.
+        key = f"{key}:{uuid.uuid4().hex[:12]}"
 
     job = SyncJob(
         policy_id=policy_id,

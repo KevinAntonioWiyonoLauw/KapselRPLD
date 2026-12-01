@@ -84,6 +84,7 @@ async def enqueue(payload: EnqueueRequest, db: Session = Depends(get_db), _: str
         job = enqueue_job(
             db, source_name=payload.source_system, target_name=payload.target_system,
             resource=payload.resource, version=payload.version,
+            idempotent=payload.idempotent,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc

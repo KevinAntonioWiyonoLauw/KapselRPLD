@@ -25,6 +25,7 @@ class EnqueueRequest(BaseModel):
     target_system: str
     resource: dict
     version: str = ""
+    idempotent: bool = True  # False = paksa job baru tiap enqueue (demo/uji)
 
 
 class InboundPolicyCreate(BaseModel):
