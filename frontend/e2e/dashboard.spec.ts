@@ -130,3 +130,31 @@ test("transform tab has no serious accessibility violations", async ({ page }) =
     "Pelanggaran a11y serius (transform): " + JSON.stringify(serious.map((v) => v.id))
   ).toEqual([]);
 });
+
+test("help dialog opens with manual links and closes", async ({ page }) => {
+  await waitLoaded(page);
+  await page.getByRole("button", { name: "Buka bantuan" }).click();
+  const dialog = page.getByRole("dialog", { name: "Bantuan & Manual" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("Manual Rumah Sakit")).toBeVisible();
+  await expect(dialog.getByRole("link", { name: /Bab 01/ })).toBeVisible();
+  await expect(dialog.getByRole("link", { name: /Bab 06/ })).toBeVisible();
+  await page.getByRole("button", { name: "Tutup bantuan" }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test("help dialog has no serious accessibility violations", async ({ page }) => {
+  await waitLoaded(page);
+  await page.getByRole("button", { name: "Buka bantuan" }).click();
+  await expect(page.getByRole("dialog", { name: "Bantuan & Manual" })).toBeVisible();
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  const serious = results.violations.filter(
+    (v) => v.impact === "serious" || v.impact === "critical"
+  );
+  expect(
+    serious,
+    "Pelanggaran a11y serius (bantuan): " + JSON.stringify(serious.map((v) => v.id))
+  ).toEqual([]);
+});

@@ -13,6 +13,7 @@ import {
   Inbox,
   Link2,
   ListChecks,
+  LifeBuoy,
   Loader2,
   LogOut,
   Moon,
@@ -39,6 +40,7 @@ import {
 import { API_BASE, apiGet, apiPost, logout as apiLogout, getSession } from "../lib/api";
 import LoginForm from "../components/LoginForm";
 import TransformPanel from "../components/TransformPanel";
+import HelpDialog from "../components/HelpDialog";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -128,6 +130,7 @@ export default function Home() {
   const [authReady, setAuthReady] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [tab, setTab] = useState("overview");
+  const [helpOpen, setHelpOpen] = useState(false);
   const [metrics, setMetrics] = useState<any>(null);
   const [systems, setSystems] = useState<any[]>([]);
   const [jobs, setJobs] = useState<any[]>([]);
@@ -462,6 +465,16 @@ export default function Home() {
             >
               <RefreshCw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} aria-hidden="true" />
               Muat ulang
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setHelpOpen(true)}
+              className="min-h-[44px] sm:min-h-9"
+              aria-label="Buka bantuan"
+              title="Bantuan & manual"
+            >
+              <LifeBuoy className="mr-2 h-4 w-4" aria-hidden="true" />
+              Bantuan
             </Button>
             <Button
               variant="outline"
@@ -1247,6 +1260,8 @@ export default function Home() {
           </a>
         </div>
       </footer>
+
+      <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   );
 }
