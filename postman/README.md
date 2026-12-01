@@ -1,15 +1,20 @@
 # Postman — Demo & Test KapselRPLD
 
 Koleksi Postman untuk mencoba dan **mempresentasikan** alur interoperabilitas
-KapselRPLD: **OpenMRS ↔ OpenEMR ↔ SATUSEHAT** melalui adapter middleware.
+KapselRPLD. **Middleware/adapter = JEMBATAN (hub)** penghubung **OpenMRS ↔ SATUSEHAT** dan
+**OpenEMR ↔ SATUSEHAT** (dua arah); OpenMRS ↔ OpenEMR terjadi lewat hub yang sama.
 
 ## Berkas
 
 | Berkas | Isi |
 |--------|-----|
-| `KapselRPLD.postman_collection.json` | 39 request dalam 7 folder (alur A–F) + test otomatis |
-| `KapselRPLD.postman_environment.json` | Environment **Local (mock)** — default demo |
+| **`KapselRPLD-flow.postman_collection.json`** | **Alur presentasi terstruktur** (8 folder, satu flow: persiapan → mapping → OpenMRS→OpenEMR → OpenMRS→SATUSEHAT → OpenEMR→SATUSEHAT → idempotency → inbound → audit) |
+| `KapselRPLD.postman_collection.json` | Koleksi lengkap referensi (43 request, folder A–G) |
+| `KapselRPLD.postman_environment.json` | Environment **Local (mock)** |
 | `KapselRPLD.real-sandbox.postman_environment.json` | Environment **Real (sandbox)** — OpenMRS/OpenEMR/SATUSEHAT nyata |
+
+> **Untuk presentasi**, pakai **`KapselRPLD-flow`** (urutan sudah mengikuti flow aplikasi).
+> Import collection + environment (pilih **Real (sandbox)**), jalankan **folder 00 → 07** berurutan.
 
 Import collection + **kedua** environment ke Postman, lalu pilih salah satu di kanan atas.
 
@@ -74,45 +79,52 @@ lalu `docker compose up -d backend worker scheduler`.
 
 ## Konsep alur (yang perlu dipahami saat presentasi)
 
-Model yang benar: **adapter adalah HUB pusat** yang menyambung **semua arah** — bukan
-"OpenMRS sumber, sisanya tujuan".
+Model yang benar: **middleware/adapter adalah JEMBATAN (hub)**. **Tidak ada** EHR yang bicara
+langsung ke EHR lain, dan **tidak ada** EHR yang bicara langsung ke SATUSEHAT — **semua lewat
+middleware**. Jadi alur utamanya: **OpenMRS ↔ SATUSEHAT** dan **OpenEMR ↔ SATUSEHAT** (dua arah);
+**OpenMRS ↔ OpenEMR** hanya terjadi **karena keduanya lewat hub yang sama** (efek hub), bukan
+koneksi langsung.
 
 ```
-                     ┌──────────────────────────────────────────────┐
-                     │               ADAPTER  LAYER                 │
-                     │        (HUB penghubung — semua arah)         │
-                     │                                              │
-   OpenMRS  ◄───────►│   Interoperability Core:                     │◄───────►  OpenEMR
-  (FHIR R4)          │   • transform (IHS, LOINC, profile)          │          (FHIR R4)
-                     │   • identity mapping (lintas sistem)         │
-                     │   • validate (target-aware + HAPI)           │
-                     │   • policy · conflict · terminology          │
-                     │   • queue / worker / retry / audit           │
-                     │                                              │
-  SATUSEHAT ◄───────►│                                              │
-  (FHIR R4)          └──────────────────────────────────────────────┘
+            ┌──────────────┐        ┌──────────────┐
+            │   OpenMRS    │        │   OpenEMR    │
+            │  (FHIR R4)   │        │  (FHIR R4)   │
+            └──────┬───────┘        └──────┬───────┘
+                   │  ▲                    │  ▲
+         dua arah  │  │                    │  │  dua arah
+                   ▼  │                    ▼  │
+        ┌─────────────────────────────────────────────────┐
+        │        MIDDLEWARE / ADAPTER  =  HUB (JEMBATAN)   │
+        │   transform · identity mapping · validate ·      │
+        │   policy · conflict · terminology ·              │
+        │   queue/worker · retry · scheduler · audit · UI  │
+        └───────────────────────┬─────────────────────────┘
+                   ▲  │
+         dua arah  │  ▼
+            ┌──────────────┐
+            │  SATUSEHAT   │
+            │  (FHIR R4)   │
+            └──────────────┘
 
-  Adapter = penyambung PUSAT. Semua pasangan arah lewat adapter ini:
-  OpenMRS↔OpenEMR · OpenMRS→SATUSEHAT · OpenEMR→SATUSEHAT · SATUSEHAT→OpenMRS · SATUSEHAT→OpenEMR
+  Semua lewat hub:  OpenMRS ↔ SATUSEHAT · OpenEMR ↔ SATUSEHAT
+  OpenMRS ↔ OpenEMR = efek lewat hub yang sama (bukan koneksi langsung)
 ```
 
 **Matriks arah (yang dibuktikan):**
 
-| Sumber | Tujuan | Arah | Kasus |
-|--------|--------|------|-------|
-| OpenMRS | OpenEMR | Bidirectional (kebijakan per-resource) | Ikuti resource & operasi yang tersedia |
-| OpenEMR | SATUSEHAT | Outbound | Kirim resource sesuai use case & profil |
-| OpenMRS | SATUSEHAT | Outbound | Kirim resource sesuai use case & profil |
-| SATUSEHAT | Middleware | Inbound selektif | Hanya operasi & data yang diizinkan |
-| Middleware | OpenMRS / OpenEMR | Controlled inbound | Validasi, mapping, konflik |
+| Dari | Ke | Lewat | Arah |
+|------|----|-------|------|
+| OpenMRS | SATUSEHAT | **hub** | dua arah (outbound + inbound policy) |
+| OpenEMR | SATUSEHAT | **hub** | dua arah (outbound + inbound policy) |
+| OpenMRS | OpenEMR | **hub** | dua arah — **efek hub**, bukan koneksi langsung |
 
 > Semua arah di atas **didukung** kode: `POST /jobs/enqueue` menerima `source_system`
-> **dan** `target_system` bebas (openmrs/openemr/satusehat), dan inbound (SATUSEHAT →
-> OpenMRS/OpenEMR) lewat policy (`POST /satusehat/inbound/pull`). Middleware hanya
-> menyimpan metadata integrasi (mapping, status job, audit), **bukan** data klinis.
+> **dan** `target_system` bebas (openmrs/openemr/satusehat) — selalu lewat hub; inbound
+> (SATUSEHAT → OpenMRS/OpenEMR) lewat policy (`POST /satusehat/inbound/pull`). Middleware
+> hanya menyimpan metadata integrasi (mapping, status job, audit), **bukan** data klinis.
 
 Yang dibuktikan koleksi ini (contoh per-arah):
-- **A** — OpenMRS → OpenEMR (bidirectional, lewat adapter).
+- **A** — OpenMRS → OpenEMR (**lewat hub**; bukan EHR-ke-EHR langsung).
 - **B** — OpenMRS → **SATUSEHAT** (Encounter = *transaction Bundle* Encounter+Condition; Observation dipetakan ke **LOINC** & subjek **IHS**).
 - **C** — idempotency (kirim ulang = dilewati) & deteksi konflik.
 - **D** — RBAC 3 peran.
