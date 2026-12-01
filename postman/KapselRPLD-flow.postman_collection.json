@@ -1,0 +1,1123 @@
+{
+  "info": {
+    "name": "KapselRPLD — Flow Presentasi (Hub: OpenMRS <-> OpenEMR <-> SATUSEHAT)",
+    "description": "SATU alur utuh sesuai tujuan aplikasi (middleware FHIR hub).\n\nUrutan: 00 Persiapan -> 01 Mapping Identitas (WAJIB) -> 02 OpenMRS->OpenEMR -> 03 OpenMRS->SATUSEHAT (Patient->Encounter->Observation) -> 04 OpenEMR->SATUSEHAT -> 05 Idempotency -> 06 Inbound (opsional) -> 07 Bukti & Audit.\n\nGunakan environment 'KapselRPLD — Real (sandbox)'. baseUrl mengikuti APP_PORT (default repo: http://localhost:8001). Prasyarat: backend hidup, mode real/sandbox, pasien IHS valid (100000030009).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 · Persiapan (Health + Login + Konektivitas)",
+      "description": "Langkah awal: pastikan backend hidup, login (simpan adminToken), dan 3 sistem tujuan (OpenMRS, OpenEMR, SATUSEHAT) terhubung. Ini fondasi sebelum alur data.",
+      "item": [
+        {
+          "name": "0.1 Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/health",
+            "description": "Backend hidup?"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.2 Login admin (simpan adminToken)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminUser}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": "Login username+password; token disimpan untuk semua request berikutnya."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('ada token', () => pm.expect(j.token).to.be.a('string'));",
+                  "pm.collectionVariables.set('adminToken', j.token);",
+                  "pm.collectionVariables.set('adminRole', j.role || 'admin');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.3 Cek konektivitas OpenMRS",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/systems/openmrs/check",
+            "description": "OpenMRS terjangkau (real/mock sesuai .env)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('openmrs ok', () => pm.expect(pm.response.json().ok).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.4 Cek konektivitas OpenEMR",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/systems/openemr/check",
+            "description": "OpenEMR terjangkau."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('openemr ok', () => pm.expect(pm.response.json().ok).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.5 Cek konektivitas SATUSEHAT",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/systems/satusehat/check",
+            "description": "SATUSEHAT (sandbox) terjangkau."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('satusehat ok', () => pm.expect(pm.response.json().ok).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.6 Daftar sistem (URL target)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/systems",
+            "description": "Lihat sistem + base_url target (real/sandbox)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 · Identitas Pasien (Mapping) — WAJIB",
+      "description": "Inti middleware: identitas lintas sistem. Untuk SATUSEHAT, tiap pasien WAJIB punya mapping MRN -> IHS yang VERIFIED (middleware tidak menebak). Tanpa ini -> needs_review 'IHS tidak dapat di-resolve'. (OpenMRS<->OpenEMR memakai mapping MRN->id lokal dari seed.)",
+      "item": [
+        {
+          "name": "1.1 Lihat semua mapping",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/mappings",
+            "description": "Mapping identitas lintas sistem (source->target)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.2 Mapping OpenMRS {{patientMrn}} -> SATUSEHAT IHS {{ihs}}",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resource_type\": \"Patient\",\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"satusehat\",\n  \"source_identifier\": \"{{patientMrn}}\",\n  \"target_identifier\": \"{{ihs}}\",\n  \"identifier_type\": \"ihs\",\n  \"validation_status\": \"verified\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/mappings",
+            "description": "Upsert mapping MRN->IHS (verified). Aman diulang. (Data nyata: IHS harus milik pasien sama.)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('mappingId', j.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.3 Verifikasi mapping",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/mappings/{{mappingId}}/verify",
+            "description": "Tandai mapping VERIFIED (diperiksa manusia)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('verified', () => pm.expect(pm.response.json().validation_status).to.eql('verified'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 · OpenMRS -> OpenEMR (sinkronisasi EHR dua arah)",
+      "description": "Use case inti: kirim data pasien antar dua EHR rumah sakit lewat adapter hub. Transform menyesuaikan profil OpenEMR (name use=official). Mapping MRN->id lokal dari seed.",
+      "item": [
+        {
+          "name": "2.1 Enqueue Patient OpenMRS -> OpenEMR",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"openemr\",\n  \"resource\": {\n    \"resourceType\": \"Patient\",\n    \"identifier\": [\n      {\n        \"system\": \"http://openmrs.org/mrn\",\n        \"value\": \"{{patientMrn}}\"\n      }\n    ],\n    \"name\": [\n      {\n        \"family\": \"Santoso\",\n        \"given\": [\n          \"Budi\"\n        ]\n      }\n    ],\n    \"gender\": \"male\",\n    \"birthDate\": \"1985-04-12\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/jobs/enqueue",
+            "description": "Patient lengkap (given + birthDate) agar OpenEMR menerima."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('openemrJobId', j.job_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.2 Cek status (Patient -> OpenEMR)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/jobs/{{openemrJobId}}",
+            "description": "Tunggu ~5 dtk. Harus success."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('tidak gagal', () => pm.expect(['failed_perm','failed_temp','needs_review']).to.not.include(j.status));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.3 Verifikasi di OpenEMR (langsung)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{openemrUrl}}/Patient?identifier={{patientMrn}}",
+            "description": "Cek langsung ke FHIR OpenEMR (butuh auth; boleh diabaikan bila 401)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('terjangkau', () => pm.expect(pm.response.code).to.be.below(500));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 · OpenMRS -> SATUSEHAT (lapor nasional: Patient -> Encounter -> Observation)",
+      "description": "Kirim BERURUTAN. Patient = pastikan ada (pre-existing via IHS). Encounter = transaction Bundle (Encounter + Condition dari diagnosis). Observation = LOINC + subjek IHS.",
+      "item": [
+        {
+          "name": "3.1 Enqueue Patient -> SATUSEHAT",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"satusehat\",\n  \"resource\": {\n    \"resourceType\": \"Patient\",\n    \"identifier\": [\n      {\n        \"system\": \"http://openmrs.org/mrn\",\n        \"value\": \"{{patientMrn}}\"\n      }\n    ],\n    \"name\": [\n      {\n        \"family\": \"Santoso\",\n        \"given\": [\n          \"Budi\"\n        ]\n      }\n    ],\n    \"gender\": \"male\",\n    \"birthDate\": \"1985-04-12\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/jobs/enqueue",
+            "description": "Patient -> SATUSEHAT (resolve IHS via mapping)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('patientSSJobId', j.job_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.2 Enqueue Encounter (+diagnosis -> Condition)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"satusehat\",\n  \"resource\": {\n    \"resourceType\": \"Encounter\",\n    \"status\": \"finished\",\n    \"subject\": {\n      \"reference\": \"Patient/{{patientMrn}}\"\n    },\n    \"diagnoses\": [\n      {\n        \"code\": \"J06.9\",\n        \"display\": \"Acute upper respiratory infection, unspecified\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/jobs/enqueue",
+            "description": "Encounter -> transaction Bundle (Encounter + Condition)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('encounterJobId', j.job_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.3 Enqueue Observation (LOINC)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"satusehat\",\n  \"resource\": {\n    \"resourceType\": \"Observation\",\n    \"status\": \"final\",\n    \"subject\": {\n      \"reference\": \"Patient/{{patientMrn}}\"\n    },\n    \"code\": {\n      \"text\": \"body_temp\"\n    },\n    \"valueQuantity\": {\n      \"value\": 37.2,\n      \"unit\": \"Cel\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/jobs/enqueue",
+            "description": "Observation -> LOINC 8310-5, subjek IHS."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('observationJobId', j.job_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.4 Cek status Patient",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/jobs/{{patientSSJobId}}",
+            "description": "Harus success."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('tidak gagal', () => { const j=pm.response.json(); pm.expect(['failed_perm','failed_temp','needs_review']).to.not.include(j.status); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.5 Cek status Encounter",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/jobs/{{encounterJobId}}",
+            "description": "Harus success."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('tidak gagal', () => { const j=pm.response.json(); pm.expect(['failed_perm','failed_temp','needs_review']).to.not.include(j.status); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.6 Cek status Observation",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/jobs/{{observationJobId}}",
+            "description": "Harus success. Lalu buka Monitoring SATUSEHAT: counter Encounter/Condition/Observation naik."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('tidak gagal', () => { const j=pm.response.json(); pm.expect(['failed_perm','failed_temp','needs_review']).to.not.include(j.status); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 · OpenEMR -> SATUSEHAT (hub: sumber lain ke nasional)",
+      "description": "Menunjukkan adapter sebagai HUB: sumber bisa OpenEMR (bukan hanya OpenMRS). Butuh mapping openemr->satusehat (dari seed).",
+      "item": [
+        {
+          "name": "4.1 Enqueue Patient OpenEMR -> SATUSEHAT",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_system\": \"openemr\",\n  \"target_system\": \"satusehat\",\n  \"resource\": {\n    \"resourceType\": \"Patient\",\n    \"identifier\": [\n      {\n        \"system\": \"http://openmrs.org/mrn\",\n        \"value\": \"{{patientMrn}}\"\n      }\n    ],\n    \"name\": [\n      {\n        \"family\": \"Santoso\",\n        \"given\": [\n          \"Budi\"\n        ]\n      }\n    ],\n    \"gender\": \"male\",\n    \"birthDate\": \"1985-04-12\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/jobs/enqueue",
+            "description": "Patient dari OpenEMR -> SATUSEHAT (resolve IHS via mapping openemr->satusehat)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('openemrSSJobId', j.job_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.2 Enqueue Encounter OpenEMR -> SATUSEHAT",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_system\": \"openemr\",\n  \"target_system\": \"satusehat\",\n  \"resource\": {\n    \"resourceType\": \"Encounter\",\n    \"status\": \"finished\",\n    \"subject\": {\n      \"reference\": \"Patient/{{patientMrn}}\"\n    },\n    \"diagnoses\": [\n      {\n        \"code\": \"J06.9\",\n        \"display\": \"Acute URI\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/jobs/enqueue",
+            "description": "Encounter dari OpenEMR -> SATUSEHAT."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('openemrEncJobId', pm.response.json().job_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.3 Cek status (Patient OpenEMR->SS)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/jobs/{{openemrSSJobId}}",
+            "description": "Harus success."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('tidak gagal', () => { const j=pm.response.json(); pm.expect(['failed_perm','failed_temp','needs_review']).to.not.include(j.status); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 · Idempotency (kirim ulang = otomatis di-skip)",
+      "description": "Kirim resource SAMA persis (identifier + version sama) -> middleware SKIP (cegah dobel di SATUSEHAT). Itu FITUR. Untuk memaksa tes BARU, naikkan 'version' (v2, v3, ...).",
+      "item": [
+        {
+          "name": "5.1 Kirim ulang Patient sama (harus di-skip)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"satusehat\",\n  \"resource\": {\n    \"resourceType\": \"Patient\",\n    \"identifier\": [\n      {\n        \"system\": \"http://openmrs.org/mrn\",\n        \"value\": \"{{patientMrn}}\"\n      }\n    ],\n    \"name\": [\n      {\n        \"family\": \"Santoso\",\n        \"given\": [\n          \"Budi\"\n        ]\n      }\n    ],\n    \"gender\": \"male\",\n    \"birthDate\": \"1985-04-12\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/jobs/enqueue",
+            "description": "Tanpa version -> key sama -> job yang SAMA (skip)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('idempotent: job_id sama', () => pm.expect(j.job_id).to.eql(pm.collectionVariables.get('patientSSJobId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.2 Kirim versi baru (version=v2, diproses)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_system\": \"openmrs\",\n  \"target_system\": \"satusehat\",\n  \"version\": \"v2\",\n  \"resource\": {\n    \"resourceType\": \"Patient\",\n    \"identifier\": [\n      {\n        \"system\": \"http://openmrs.org/mrn\",\n        \"value\": \"{{patientMrn}}\"\n      }\n    ],\n    \"name\": [\n      {\n        \"family\": \"Santoso\",\n        \"given\": [\n          \"Budi\"\n        ]\n      }\n    ],\n    \"gender\": \"male\",\n    \"birthDate\": \"1985-04-12\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/jobs/enqueue",
+            "description": "version beda -> key beda -> job baru diproses."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('job baru (beda)', () => pm.expect(j.job_id).to.not.eql(pm.collectionVariables.get('patientSSJobId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.3 Daftar job",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/jobs?limit=20",
+            "description": "Riwayat job (perhatikan duplikat di-skip)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 · (Opsional) Inbound SATUSEHAT -> OpenMRS",
+      "description": "Arah balik (policy-driven pull): SATUSEHAT -> middleware (transform, mapping) -> OpenMRS. Butuh mapping pasien SATUSEHAT->OpenMRS + pasien target ada di OpenMRS untuk create penuh.",
+      "item": [
+        {
+          "name": "6.1 Buat inbound policy",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resource_type\": \"Observation\",\n  \"target_system\": \"openmrs\",\n  \"filter\": {\n    \"subject\": \"Patient/{{ihs}}\"\n  },\n  \"enabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/satusehat/inbound-policies",
+            "description": "Policy selektif: Observation untuk subjek IHS tertentu."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('policyId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.2 Trigger pull",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/satusehat/inbound/pull",
+            "description": "Jalankan policy; lihat pulled/created/failed."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.3 Lihat mapping hasil",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/mappings",
+            "description": "Mapping baru menandakan data mendarat (idempoten)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.4 Hapus policy (bersih-bersih)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/satusehat/inbound-policies/{{policyId}}",
+            "description": "Hapus policy setelah demo."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 · Bukti & Audit (metrics, audit, konflik)",
+      "description": "Tunjukkan hasil untuk dosen: ringkasan metrik, audit trail, dan konflik.",
+      "item": [
+        {
+          "name": "7.1 Metrics",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/metrics",
+            "description": "Jumlah job per status (bukti success bertambah)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.2 Audit log",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/audit?limit=20",
+            "description": "Jejak audit (tanpa payload klinis)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.3 Konflik",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/conflicts",
+            "description": "Daftar konflik data (bila ada)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "adminRole",
+      "value": ""
+    },
+    {
+      "key": "mappingId",
+      "value": ""
+    },
+    {
+      "key": "openemrJobId",
+      "value": ""
+    },
+    {
+      "key": "patientSSJobId",
+      "value": ""
+    },
+    {
+      "key": "encounterJobId",
+      "value": ""
+    },
+    {
+      "key": "observationJobId",
+      "value": ""
+    },
+    {
+      "key": "openemrSSJobId",
+      "value": ""
+    },
+    {
+      "key": "openemrEncJobId",
+      "value": ""
+    },
+    {
+      "key": "policyId",
+      "value": ""
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Auto-login admin bila adminToken belum ada.",
+          "if (!pm.collectionVariables.get('adminToken')) {",
+          "  const baseUrl = pm.variables.get('baseUrl');",
+          "  const body = { username: pm.variables.get('adminUser'), password: pm.variables.get('adminPassword') };",
+          "  pm.sendRequest({ url: baseUrl + '/api/v1/auth/login', method: 'POST',",
+          "    header: { 'Content-Type': 'application/json' }, body: { mode: 'raw', raw: JSON.stringify(body) }",
+          "  }, function (err, res) { if (!err && res.code === 200) { try { pm.collectionVariables.set('adminToken', res.json().token); } catch (e) {} } });",
+          "}"
+        ]
+      }
+    }
+  ]
+}

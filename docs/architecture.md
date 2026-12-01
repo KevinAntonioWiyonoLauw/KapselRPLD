@@ -30,40 +30,48 @@ identity → transform → validate(target) → search-before-create (idempotenc
 ## Diagram
 
 ```
-        ┌───────────────┐        ┌───────────────┐        ┌────────────────┐
-        │   OpenMRS     │◄──────►│   OpenEMR     │◄──────►│   SATUSEHAT    │
-        │ (adapter)     │        │ (adapter)     │        │ (adapter/mock) │
-        └───────┬───────┘        └───────┬───────┘        └───────┬────────┘
-                │                        │                        │
-                └────────────┬───────────┴────────────┬───────────┘
-                             ▼                          ▼
-              ┌───────────────────────────────────────────────┐
-              │   ADAPTER LAYER = HUB (penyambung semua arah)  │
-              │   Interoperability Core:                       │
-              │   transform · identity mapping · validate ·    │
-              │   policy · conflict · terminology              │
-              └───────────────────────┬───────────────────────┘
-                                      ▼
-              ┌───────────────────────────────────────────────┐
-              │ Queue/Worker · Retry · Scheduler · Audit ·     │
-              │ Postgres · Management API · Dashboard          │
-              └───────────────────────────────────────────────┘
+            ┌──────────────┐        ┌──────────────┐
+            │   OpenMRS    │        │   OpenEMR    │
+            │  (FHIR R4)   │        │  (FHIR R4)   │
+            └──────┬───────┘        └──────┬───────┘
+                   │  ▲                    │  ▲
+         dua arah  │  │                    │  │  dua arah
+                   ▼  │                    ▼  │
+        ┌─────────────────────────────────────────────────┐
+        │        MIDDLEWARE / ADAPTER  =  HUB (JEMBATAN)   │
+        │   transform · identity mapping · validate ·      │
+        │   policy · conflict · terminology ·              │
+        │   queue/worker · retry · scheduler · audit · UI  │
+        └───────────────────────┬─────────────────────────┘
+                   ▲  │
+         dua arah  │  ▼
+            ┌──────────────┐
+            │  SATUSEHAT   │
+            │  (FHIR R4)   │
+            └──────────────┘
 ```
 
-**Adapter adalah hub pusat**: setiap pasangan sistem berkomunikasi **lewat adapter**
-(bukan hanya OpenMRS sebagai sumber). Arah yang didukung:
+**Middleware/adapter adalah JEMBATAN (hub) — bukan koneksi langsung antar EHR.**
+Tidak ada EHR yang bicara langsung ke EHR lain, dan tidak ada EHR yang bicara langsung
+ke SATUSEHAT: **semua trafik lewat middleware**. Karena itu, alur yang benar adalah:
 
-| Sumber | Tujuan | Arah |
-|--------|--------|------|
-| OpenMRS | OpenEMR | Bidirectional (kebijakan per-resource) |
-| OpenMRS | SATUSEHAT | Outbound |
-| OpenEMR | SATUSEHAT | Outbound |
-| SATUSEHAT | OpenMRS / OpenEMR | Inbound selektif (policy) |
-| Middleware | OpenMRS / OpenEMR | Controlled inbound (validasi, mapping, konflik) |
+- **OpenMRS ↔ SATUSEHAT** (dua arah, lewat hub)
+- **OpenEMR ↔ SATUSEHAT** (dua arah, lewat hub)
+- **OpenMRS ↔ OpenEMR** — terjadi **hanya karena keduanya lewat hub yang sama** (efek hub),
+  **bukan** koneksi langsung EHR-ke-EHR.
 
-Implementasi: `POST /jobs/enqueue` menerima `source_system` & `target_system` bebas;
-inbound lewat `services/inbound.py` + `POST /satusehat/inbound/pull`. Identitas lintas
-sistem (mis. OpenEMR ↔ SATUSEHAT) memakai `identifier_mapping` terverifikasi.
+Setiap resource yang lewat di-`transform` (profil target), di-`identity mapping` (identitas
+lintas sistem, verified-only), dan di-`validate` oleh core sebelum diteruskan.
+
+| Dari | Ke | Lewat | Arah |
+|------|----|-------|------|
+| OpenMRS | SATUSEHAT | **hub** | dua arah (outbound + inbound policy) |
+| OpenEMR | SATUSEHAT | **hub** | dua arah (outbound + inbound policy) |
+| OpenMRS | OpenEMR | **hub** | dua arah — **efek hub**, bukan koneksi langsung |
+
+Implementasi: `POST /jobs/enqueue` menerima `source_system` & `target_system` bebas (selalu
+lewat hub); arah balik dari SATUSEHAT lewat `services/inbound.py` + `POST /satusehat/inbound/pull`.
+Identitas lintas sistem (mis. OpenMRS/OpenEMR ↔ SATUSEHAT) memakai `identifier_mapping` terverifikasi.
 
 ## Alur transformasi per arah
 
