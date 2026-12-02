@@ -1,8 +1,8 @@
 """Identity mapping endpoints."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_operator, require_viewer
@@ -36,6 +36,42 @@ async def list_mappings(db: Session = Depends(get_db), _: str = Depends(require_
         }
         for m in rows
     ]
+
+
+@router.get("/page")
+async def page_mappings(
+    identifier_type: str | None = Query(default=None),
+    q: str = Query(default="", max_length=200),
+    limit: int = Query(default=10, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    _: str = Depends(require_viewer),
+):
+    filters = []
+    if identifier_type:
+        filters.append(IdentifierMapping.identifier_type == identifier_type)
+    if q.strip():
+        filters.append(or_(
+            IdentifierMapping.source_identifier.icontains(q.strip(), autoescape=True),
+            IdentifierMapping.target_identifier.icontains(q.strip(), autoescape=True),
+        ))
+    total = db.execute(
+        select(func.count()).select_from(IdentifierMapping).where(*filters)
+    ).scalar_one()
+    rows = db.execute(
+        select(IdentifierMapping).where(*filters)
+        .order_by(IdentifierMapping.created_at.desc(), IdentifierMapping.id.desc())
+        .offset(offset).limit(limit)
+    ).scalars().all()
+    types = db.execute(select(IdentifierMapping.identifier_type).distinct()).scalars().all()
+    return {"items": [
+        {"id": str(m.id), "resource_type": m.resource_type,
+         "source_identifier": m.source_identifier,
+         "target_identifier": m.target_identifier,
+         "identifier_type": m.identifier_type,
+         "validation_status": m.validation_status}
+        for m in rows
+    ], "total": total, "types": sorted(t for t in types if t)}
 
 
 @router.post("")

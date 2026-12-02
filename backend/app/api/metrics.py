@@ -21,8 +21,11 @@ async def metrics(db: Session = Depends(get_db), _: str = Depends(require_viewer
         db.execute(select(SyncJob.status, func.count()).group_by(SyncJob.status)).all()
     )
     success = by_status.get("success", 0)
-    processed = total
+    processed = total - by_status.get("pending", 0) - by_status.get("processing", 0)
     success_rate = round((success / processed) * 100, 2) if processed else 0.0
+    by_resource_type = dict(
+        db.execute(select(SyncJob.resource_type, func.count()).group_by(SyncJob.resource_type)).all()
+    )
 
     # Latency: avg (attempt.finished_at - job.created_at) for successful attempts
     rows = db.execute(
@@ -38,6 +41,8 @@ async def metrics(db: Session = Depends(get_db), _: str = Depends(require_viewer
     return {
         "total_jobs": total,
         "by_status": by_status,
+        "by_resource_type": by_resource_type,
+        "processed_jobs": processed,
         "success_rate_percent": success_rate,
         "avg_latency_seconds": avg_latency,
         "duplicate_skips": db.execute(

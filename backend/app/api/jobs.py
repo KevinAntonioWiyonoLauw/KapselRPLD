@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_operator, require_viewer
@@ -44,6 +44,40 @@ async def list_jobs(
         stmt = stmt.where(SyncJob.resource_type == resource_type)
     jobs = db.execute(stmt).scalars().all()
     return [_job_dict(j) for j in jobs]
+
+
+@router.get("/page")
+async def page_jobs(
+    status: str | None = Query(default=None),
+    resource_type: str | None = Query(default=None),
+    limit: int = Query(default=10, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    _: str = Depends(require_viewer),
+):
+    filters = []
+    if status:
+        filters.append(SyncJob.status == status)
+    if resource_type:
+        filters.append(SyncJob.resource_type == resource_type)
+    total = db.execute(select(func.count()).select_from(SyncJob).where(*filters)).scalar_one()
+    rows = db.execute(
+        select(SyncJob).where(*filters)
+        .order_by(SyncJob.created_at.desc(), SyncJob.id.desc())
+        .offset(offset).limit(limit)
+    ).scalars().all()
+    return {"items": [_job_dict(j) for j in rows], "total": total}
+
+
+@router.get("/attention")
+async def attention_jobs(db: Session = Depends(get_db), _: str = Depends(require_viewer)):
+    rows = db.execute(
+        select(SyncJob)
+        .where(SyncJob.status.in_(["needs_review", "failed_temp", "failed_perm"]))
+        .order_by(SyncJob.created_at.desc(), SyncJob.id.desc())
+        .limit(4)
+    ).scalars().all()
+    return [_job_dict(j) for j in rows]
 
 
 @router.get("/{job_id}")

@@ -137,8 +137,13 @@ export default function Home() {
   const [metrics, setMetrics] = useState<any>(null);
   const [systems, setSystems] = useState<any[]>([]);
   const [jobs, setJobs] = useState<any[]>([]);
+  const [jobTotal, setJobTotal] = useState(0);
+  const [attentionJobs, setAttentionJobs] = useState<any[]>([]);
   const [conflicts, setConflicts] = useState<any[]>([]);
+  const [conflictTotal, setConflictTotal] = useState(0);
   const [mappings, setMappings] = useState<any[]>([]);
+  const [mapTotal, setMapTotal] = useState(0);
+  const [mappingTypes, setMappingTypes] = useState<string[]>([]);
   const [timeline, setTimeline] = useState<any[]>([]);
   const [err, setErr] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -146,6 +151,7 @@ export default function Home() {
 
   const [jobFilter, setJobFilter] = useState<string>("all");
   const [mapQuery, setMapQuery] = useState<string>("");
+  const [debouncedMapQuery, setDebouncedMapQuery] = useState("");
   const [mapType, setMapType] = useState<string>("all");
   const [jobPage, setJobPage] = useState<number>(1);
   const [mapPage, setMapPage] = useState<number>(1);
@@ -162,34 +168,60 @@ export default function Home() {
   const [ssrme, setSsrme] = useState<any>(null);
   const [ssrmeBusy, setSsrmeBusy] = useState(false);
   const [ssrmeEmergency, setSsrmeEmergency] = useState(false);
+  const requestIdRef = useRef(0);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedMapQuery(mapQuery), 300);
+    return () => window.clearTimeout(timer);
+  }, [mapQuery]);
 
   const loadAll = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setErr("");
     setLoading(true);
     try {
-      const [m, s, j, c, mp, tl] = await Promise.all([
+      const jobParams = new URLSearchParams({
+        limit: String(PAGE_SIZE), offset: String((jobPage - 1) * PAGE_SIZE),
+      });
+      if (jobFilter !== "all") jobParams.set("status", jobFilter);
+      const conflictParams = new URLSearchParams({
+        limit: String(PAGE_SIZE), offset: String((conflictPage - 1) * PAGE_SIZE),
+      });
+      const mapParams = new URLSearchParams({
+        limit: String(PAGE_SIZE), offset: String((mapPage - 1) * PAGE_SIZE),
+      });
+      if (mapType !== "all") mapParams.set("identifier_type", mapType);
+      if (debouncedMapQuery.trim()) mapParams.set("q", debouncedMapQuery.trim());
+      const [m, s, j, c, mp, tl, attention] = await Promise.all([
         apiGet("/api/v1/metrics"),
         apiGet("/api/v1/systems"),
-        apiGet("/api/v1/jobs?limit=500"),
-        apiGet("/api/v1/conflicts"),
-        apiGet("/api/v1/mappings"),
+        apiGet(`/api/v1/jobs/page?${jobParams}`),
+        apiGet(`/api/v1/conflicts/page?${conflictParams}`),
+        apiGet(`/api/v1/mappings/page?${mapParams}`),
         apiGet("/api/v1/metrics/timeline").catch(() => null),
+        apiGet("/api/v1/jobs/attention"),
       ]);
+      if (requestId !== requestIdRef.current) return;
       setMetrics(m);
       setSystems(unwrap(s));
-      setJobs(unwrap(j));
-      setConflicts(unwrap(c));
-      setMappings(unwrap(mp));
+      setJobs(unwrap(j?.items));
+      setJobTotal(j?.total ?? 0);
+      setAttentionJobs(unwrap(attention));
+      setConflicts(unwrap(c?.items));
+      setConflictTotal(c?.total ?? 0);
+      setMappings(unwrap(mp?.items));
+      setMapTotal(mp?.total ?? 0);
+      setMappingTypes(unwrap<string>(mp?.types));
       setTimeline(unwrap(tl));
       setLastUpdated(
         new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
       );
     } catch (e: any) {
-      setErr(String(e.message || e));
+      if (requestId === requestIdRef.current) setErr(String(e.message || e));
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, []);
+  }, [jobPage, jobFilter, conflictPage, mapPage, mapType, debouncedMapQuery]);
 
   // On mount: resolve the session from the httpOnly cookie before showing the UI.
   useEffect(() => {
@@ -316,14 +348,10 @@ export default function Home() {
   );
 
   const resourceData = useMemo(() => {
-    const acc: Record<string, number> = {};
-    jobs.forEach((j) => {
-      acc[j.resource_type] = (acc[j.resource_type] || 0) + 1;
-    });
-    return Object.entries(acc)
+    return Object.entries(metrics?.by_resource_type || {})
       .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value);
-  }, [jobs]);
+      .sort((a, b) => (b.value as number) - (a.value as number));
+  }, [metrics]);
 
   const timelineData = useMemo(
     () =>
@@ -340,60 +368,22 @@ export default function Home() {
     [timeline]
   );
 
-  const attentionJobs = useMemo(
-    () => jobs.filter((j) => ACTIONABLE.includes(j.status)).slice(0, 4),
-    [jobs]
-  );
-
-  const filteredJobs = useMemo(
-    () => (jobFilter === "all" ? jobs : jobs.filter((j) => j.status === jobFilter)),
-    [jobs, jobFilter]
-  );
-
   const jobStatuses = useMemo(() => {
-    const set = new Set<string>();
-    jobs.forEach((j) => set.add(j.status));
-    return Array.from(set);
-  }, [jobs]);
+    return Object.keys(metrics?.by_status || {});
+  }, [metrics]);
 
-  const mappingTypes = useMemo(() => {
-    const set = new Set<string>();
-    mappings.forEach((m) => set.add(m.identifier_type));
-    return Array.from(set);
-  }, [mappings]);
+  const jobTotalPages = Math.max(1, Math.ceil(jobTotal / PAGE_SIZE));
+  const mapTotalPages = Math.max(1, Math.ceil(mapTotal / PAGE_SIZE));
+  const conflictTotalPages = Math.max(1, Math.ceil(conflictTotal / PAGE_SIZE));
 
-  const filteredMappings = useMemo(() => {
-    const q = mapQuery.trim().toLowerCase();
-    return mappings.filter((m) => {
-      const typeOk = mapType === "all" || m.identifier_type === mapType;
-      const qOk =
-        !q ||
-        String(m.source_identifier || "").toLowerCase().includes(q) ||
-        String(m.target_identifier || "").toLowerCase().includes(q);
-      return typeOk && qOk;
-    });
-  }, [mappings, mapQuery, mapType]);
-
-  // --- Pagination slices (client-side) ---
-  const jobTotalPages = Math.max(1, Math.ceil(filteredJobs.length / PAGE_SIZE));
-  const pagedJobs = useMemo(
-    () => filteredJobs.slice((jobPage - 1) * PAGE_SIZE, jobPage * PAGE_SIZE),
-    [filteredJobs, jobPage]
-  );
-  const mapTotalPages = Math.max(1, Math.ceil(filteredMappings.length / PAGE_SIZE));
-  const pagedMappings = useMemo(
-    () => filteredMappings.slice((mapPage - 1) * PAGE_SIZE, mapPage * PAGE_SIZE),
-    [filteredMappings, mapPage]
-  );
-  const conflictTotalPages = Math.max(1, Math.ceil(conflicts.length / PAGE_SIZE));
-  const pagedConflicts = useMemo(
-    () => conflicts.slice((conflictPage - 1) * PAGE_SIZE, conflictPage * PAGE_SIZE),
-    [conflicts, conflictPage]
-  );
-
-  // Reset to page 1 whenever a filter/search changes or the data set shrinks.
-  useEffect(() => setJobPage(1), [jobFilter, jobs.length]);
-  useEffect(() => setMapPage(1), [mapQuery, mapType, mappings.length]);
+  useEffect(() => setJobPage(1), [jobFilter]);
+  useEffect(() => setMapPage(1), [mapQuery, mapType]);
+  useEffect(() => {
+    if (jobPage > jobTotalPages) setJobPage(jobTotalPages);
+  }, [jobPage, jobTotalPages]);
+  useEffect(() => {
+    if (mapPage > mapTotalPages) setMapPage(mapTotalPages);
+  }, [mapPage, mapTotalPages]);
   useEffect(() => {
     if (conflictPage > conflictTotalPages) setConflictPage(conflictTotalPages);
   }, [conflictPage, conflictTotalPages]);
@@ -419,6 +409,7 @@ export default function Home() {
 
   const successCount = metrics?.by_status?.success ?? 0;
   const totalJobs = metrics?.total_jobs ?? 0;
+  const processedJobs = metrics?.processed_jobs ?? 0;
   const successRate = metrics?.success_rate_percent ?? 0;
   const avgLatency = metrics?.avg_latency_seconds;
 
@@ -637,7 +628,7 @@ export default function Home() {
             sub={
               loading && !metrics
                 ? "Menghitung"
-                : `${successCount} sukses dari ${totalJobs} job`
+                : `${successCount} sukses dari ${processedJobs} job selesai`
             }
             icon={CheckCircle2}
             bar={typeof successRate === "number" ? successRate : undefined}
@@ -961,7 +952,7 @@ export default function Home() {
           <TabsContent value="jobs" className="mt-5">
             <Panel
               title="Riwayat pekerjaan sinkronisasi"
-              desc={`${filteredJobs.length} dari ${jobs.length} job`}
+              desc={`${jobTotal} dari ${totalJobs} job`}
               action={
                 <div className="flex flex-wrap gap-1.5">
                   <FilterChip active={jobFilter === "all"} onClick={() => setJobFilter("all")}>
@@ -994,7 +985,7 @@ export default function Home() {
                   <TableBody>
                     {loading && jobs.length === 0 ? (
                       <SkeletonRows cols={7} rows={6} />
-                    ) : filteredJobs.length === 0 ? (
+                    ) : jobs.length === 0 ? (
                       <TableRow>
                         <TableCell colSpan={7}>
                           <EmptyState
@@ -1005,7 +996,7 @@ export default function Home() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      pagedJobs.map((j) => (
+                      jobs.map((j) => (
                         <TableRow key={j.id}>
                           <TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">
                             {fmtTime(j.created_at)}
@@ -1048,7 +1039,7 @@ export default function Home() {
                   </TableBody>
                 </Table>
               </div>
-              <Pagination page={jobPage} totalPages={jobTotalPages} total={filteredJobs.length}
+              <Pagination page={jobPage} totalPages={jobTotalPages} total={jobTotal}
                 onPage={setJobPage} label="pekerjaan" />
             </Panel>
           </TabsContent>
@@ -1057,7 +1048,7 @@ export default function Home() {
           <TabsContent value="conflicts" className="mt-5">
             <Panel
               title="Konflik data"
-              desc={`${conflicts.length} konflik terdeteksi, perlu peninjauan manual`}
+              desc={`${conflictTotal} konflik terdeteksi, perlu peninjauan manual`}
             >
               {loading && conflicts.length === 0 ? (
                 <Skel block />
@@ -1069,7 +1060,7 @@ export default function Home() {
                 />
               ) : (
                 <ul className="space-y-3">
-                  {pagedConflicts.map((c) => (
+                  {conflicts.map((c) => (
                     <li key={c.id} className="rounded-lg border border-border bg-card p-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
@@ -1114,7 +1105,7 @@ export default function Home() {
                   ))}
                 </ul>
               )}
-              <Pagination page={conflictPage} totalPages={conflictTotalPages} total={conflicts.length}
+              <Pagination page={conflictPage} totalPages={conflictTotalPages} total={conflictTotal}
                 onPage={setConflictPage} label="konflik" />
             </Panel>
           </TabsContent>
@@ -1123,7 +1114,7 @@ export default function Home() {
           <TabsContent value="mappings" className="mt-5">
             <Panel
               title="Pemetaan identitas"
-              desc={`${filteredMappings.length} dari ${mappings.length} pemetaan lintas sistem`}
+              desc={`${mapTotal} pemetaan lintas sistem sesuai filter`}
               action={
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="relative">
@@ -1166,7 +1157,7 @@ export default function Home() {
                   <TableBody>
                     {loading && mappings.length === 0 ? (
                       <SkeletonRows cols={4} rows={6} />
-                    ) : filteredMappings.length === 0 ? (
+                    ) : mappings.length === 0 ? (
                       <TableRow>
                         <TableCell colSpan={4}>
                           <EmptyState
@@ -1177,7 +1168,7 @@ export default function Home() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      pagedMappings.map((m) => (
+                      mappings.map((m) => (
                         <TableRow key={m.id}>
                           <TableCell className="font-mono text-xs">{m.source_identifier}</TableCell>
                           <TableCell className="font-mono text-xs">{m.target_identifier}</TableCell>
@@ -1195,7 +1186,7 @@ export default function Home() {
                   </TableBody>
                 </Table>
               </div>
-              <Pagination page={mapPage} totalPages={mapTotalPages} total={filteredMappings.length}
+              <Pagination page={mapPage} totalPages={mapTotalPages} total={mapTotal}
                 onPage={setMapPage} label="pemetaan" />
             </Panel>
           </TabsContent>

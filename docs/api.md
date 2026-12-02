@@ -54,15 +54,19 @@ Kolom **Peran** = peran minimum yang dibutuhkan.
 | POST | `/systems/{name}/check` | operator | cek konektivitas |
 | GET | `/systems/{name}/capability` | viewer | CapabilityStatement |
 | GET | `/jobs?status=&resource_type=&limit=` | viewer | list job |
+| GET | `/jobs/page?status=&resource_type=&limit=10&offset=0` | viewer | halaman job `{items,total}`; filter diterapkan sebelum pagination |
+| GET | `/jobs/attention` | viewer | empat job terbaru yang perlu tindakan |
 | GET | `/jobs/{id}` | viewer | detail job + attempts |
 | POST | `/jobs/{id}/retry` | operator | retry manual (failed_temp/failed_perm/needs_review) |
 | POST | `/jobs/enqueue` | operator | enqueue resource untuk sync |
 | GET | `/conflicts` | viewer | list konflik |
+| GET | `/conflicts/page?limit=10&offset=0` | viewer | halaman konflik `{items,total}` |
 | POST | `/conflicts/{id}/resolve` | operator | tandai selesai manual |
 | GET | `/mappings` | viewer | list identity mapping |
+| GET | `/mappings/page?identifier_type=&q=&limit=10&offset=0` | viewer | halaman mapping `{items,total,types}`; `q` mencari identifier |
 | POST | `/mappings` | operator | tambah mapping (default pending) |
 | POST | `/mappings/{id}/verify` | operator | verifikasi mapping |
-| GET | `/metrics` | viewer | success rate, latency, duplicate skips, by_status |
+| GET | `/metrics` | viewer | success rate dari job yang sudah diproses (tidak termasuk pending/processing), latency, duplicate skips, by_status, by_resource_type |
 | GET | `/metrics/timeline` | viewer | jumlah job per jam (tren) |
 | GET | `/metrics/prometheus` | - | eksposisi Prometheus (scrape internal) |
 | GET | `/audit?action=&entity_type=` | viewer | daftar audit log |

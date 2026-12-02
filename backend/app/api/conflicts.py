@@ -1,8 +1,8 @@
 """Conflict management endpoints."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_operator, require_viewer
@@ -29,6 +29,28 @@ async def list_conflicts(db: Session = Depends(get_db), _: str = Depends(require
         }
         for c in rows
     ]
+
+
+@router.get("/page")
+async def page_conflicts(
+    limit: int = Query(default=10, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    _: str = Depends(require_viewer),
+):
+    total = db.execute(select(func.count()).select_from(Conflict)).scalar_one()
+    rows = db.execute(
+        select(Conflict).order_by(Conflict.detected_at.desc(), Conflict.id.desc())
+        .offset(offset).limit(limit)
+    ).scalars().all()
+    return {"items": [
+        {"id": str(c.id), "resource_type": c.resource_type,
+         "source_version": c.source_version, "target_version": c.target_version,
+         "resolution": c.resolution,
+         "detected_at": c.detected_at.isoformat() if c.detected_at else None,
+         "note": c.note}
+        for c in rows
+    ], "total": total}
 
 
 @router.post("/{conflict_id}/resolve")
