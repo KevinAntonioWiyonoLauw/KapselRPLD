@@ -65,9 +65,13 @@ Buka dashboard di `http://<host>:3000`.
 
 ## 4.6 Inbound & SSRME (tab "Integrasi")
 
-- **Inbound SATUSEHAT**: membaca Patient dari SATUSEHAT berdasarkan IHS (read-only).
-- **SSRME**: buat **CHLink** (persetujuan pasien) atau **SHLink** (buka RME nasional,
+- **Inbound SATUSEHAT**: masukkan IHS pasien lalu ambil Patient dari SATUSEHAT
+  (read-only). Respons yang tampil mengikuti IHS yang dimasukkan.
+- **SSRME**: isi IHS dan nama pasien, tenaga kesehatan, serta organisasi sebelum
+  membuat **CHLink** (persetujuan pasien) atau **SHLink** (buka RME nasional,
   ada opsi **mode darurat**). Butuh peran operator.
+- Tombol **Isi contoh demo** mengisi identitas sintetis untuk mode mock/sandbox.
+  Periksa dan ganti seluruh nilai sebelum memakai koneksi nyata.
 
 ## 4.7 Ekspor audit
 

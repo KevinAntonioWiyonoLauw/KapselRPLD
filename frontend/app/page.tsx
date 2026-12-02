@@ -99,6 +99,17 @@ const ACTIONABLE = ["needs_review", "failed_temp", "failed_perm"];
 // Rows per page for the long lists (jobs, conflicts, mappings).
 const PAGE_SIZE = 10;
 
+const SSRME_FIELDS = [
+  { key: "patient_id", label: "IHS pasien" },
+  { key: "patient_name", label: "Nama pasien" },
+  { key: "practitioner_id", label: "IHS tenaga kesehatan" },
+  { key: "practitioner_name", label: "Nama tenaga kesehatan" },
+  { key: "organization_id", label: "IHS organisasi" },
+  { key: "organization_name", label: "Nama organisasi" },
+] as const;
+
+type SsrmeFields = Record<(typeof SSRME_FIELDS)[number]["key"], string>;
+
 function toneOf(status: string): Tone {
   return STATUS_TONE[status] ?? "secondary";
 }
@@ -165,9 +176,20 @@ export default function Home() {
 
   const [inbound, setInbound] = useState<any>(null);
   const [inboundBusy, setInboundBusy] = useState(false);
+  const [inboundIhs, setInboundIhs] = useState("");
+  const [inboundError, setInboundError] = useState("");
   const [ssrme, setSsrme] = useState<any>(null);
   const [ssrmeBusy, setSsrmeBusy] = useState(false);
   const [ssrmeEmergency, setSsrmeEmergency] = useState(false);
+  const [ssrmeError, setSsrmeError] = useState("");
+  const [ssrmeFields, setSsrmeFields] = useState<SsrmeFields>({
+    patient_id: "",
+    patient_name: "",
+    practitioner_id: "",
+    practitioner_name: "",
+    organization_id: process.env.NEXT_PUBLIC_SATUSEHAT_ORG_ID || "",
+    organization_name: "",
+  });
   const requestIdRef = useRef(0);
 
   useEffect(() => {
@@ -296,12 +318,17 @@ export default function Home() {
   }
 
   async function runInbound() {
+    const ihs = inboundIhs.trim();
+    if (!/^\d+$/.test(ihs)) {
+      setInboundError("Isi IHS pasien dengan angka sebelum mengambil data.");
+      return;
+    }
+    setInboundError("");
     setInboundBusy(true);
     setInbound(null);
     try {
-      const r = await apiGet(
-        "/api/v1/satusehat/inbound/Patient?identifier=https://fhir.kemkes.go.id/id/ihs-number%7C100000030009"
-      );
+      const identifier = encodeURIComponent(`https://fhir.kemkes.go.id/id/ihs-number|${ihs}`);
+      const r = await apiGet(`/api/v1/satusehat/inbound/Patient?identifier=${identifier}`);
       setInbound(r);
     } catch (e: any) {
       setInbound({ ok: false, error: String(e.message || e) });
@@ -311,16 +338,23 @@ export default function Home() {
   }
 
   async function runSsrme(kind: "chlink" | "shlink") {
+    const fields = Object.fromEntries(
+      SSRME_FIELDS.map(({ key }) => [key, ssrmeFields[key].trim()])
+    ) as SsrmeFields;
+    if (SSRME_FIELDS.some(({ key }) => !fields[key])) {
+      setSsrmeError("Lengkapi seluruh identitas sebelum membuat tautan SSRME.");
+      return;
+    }
+    if (![fields.patient_id, fields.practitioner_id, fields.organization_id].every((id) => /^\d+$/.test(id))) {
+      setSsrmeError("IHS pasien, tenaga kesehatan, dan organisasi harus berupa angka.");
+      return;
+    }
+    setSsrmeError("");
     setSsrmeBusy(true);
     setSsrme(null);
     try {
       const r = await apiPost(`/api/v1/ssrme/${kind}`, {
-        patient_id: "100000030009",
-        patient_name: "Budi Santoso",
-        practitioner_id: "10009880010",
-        practitioner_name: "dr. Contoh",
-        organization_id: process.env.NEXT_PUBLIC_SATUSEHAT_ORG_ID || "",
-        organization_name: "STAGING",
+        ...fields,
         emergency: kind === "shlink" ? ssrmeEmergency : false,
       });
       setSsrme(r);
@@ -1202,21 +1236,34 @@ export default function Home() {
                 title="Inbound SATUSEHAT (selektif)"
                 desc="Baca Patient dari SATUSEHAT berdasarkan IHS, hanya baca"
               >
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="min-h-[44px] sm:min-h-9"
-                  onClick={runInbound}
-                  disabled={inboundBusy || !canOperate}
-                  title={!canOperate ? "Butuh role operator" : undefined}
-                >
-                  {inboundBusy ? (
-                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Link2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  Ambil Patient 100000030009
-                </Button>
+                <form onSubmit={(e) => { e.preventDefault(); runInbound(); }} className="space-y-3">
+                  <div className="space-y-1.5">
+                    <label htmlFor="inbound-ihs" className="text-sm font-medium">IHS pasien</label>
+                    <Input
+                      id="inbound-ihs"
+                      inputMode="numeric"
+                      value={inboundIhs}
+                      onChange={(e) => { setInboundIhs(e.target.value); setInboundError(""); setInbound(null); }}
+                      placeholder="Masukkan nomor IHS pasien"
+                      autoComplete="off"
+                      required
+                    />
+                  </div>
+                  {inboundError && <p role="alert" className="text-sm text-destructive">{inboundError}</p>}
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="submit" variant="outline" size="sm"
+                      className="min-h-[44px] sm:min-h-9" disabled={inboundBusy || !canOperate}
+                      title={!canOperate ? "Butuh role operator" : undefined}>
+                      {inboundBusy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        : <Link2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />}
+                      Ambil Patient
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => {
+                      setInboundIhs("100000030009"); setInboundError("");
+                    }}>Isi contoh demo</Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Contoh demo hanya untuk mode mock atau sandbox.</p>
+                </form>
                 <pre className="mt-3 max-h-64 overflow-auto rounded-md border border-border bg-muted/50 p-3 font-mono text-xs">
 {inboundBusy
   ? "Memuat…"
@@ -1230,8 +1277,36 @@ export default function Home() {
                 title="SSRME: akses RME nasional"
                 desc="Tautan persetujuan pasien (CHLink) dan tautan buka RME (SHLink)"
               >
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {SSRME_FIELDS.map(({ key, label }) => (
+                      <div key={key} className="space-y-1.5">
+                        <label htmlFor={`ssrme-${key}`} className="text-sm font-medium">{label}</label>
+                        <Input id={`ssrme-${key}`} value={ssrmeFields[key]}
+                          inputMode={key.endsWith("_id") ? "numeric" : "text"}
+                          autoComplete="off" required
+                          onChange={(e) => {
+                            setSsrmeFields((prev) => ({ ...prev, [key]: e.target.value }));
+                            setSsrmeError("");
+                            setSsrme(null);
+                          }} />
+                      </div>
+                    ))}
+                  </div>
+                  {ssrmeError && <p role="alert" className="text-sm text-destructive">{ssrmeError}</p>}
+                  <Button type="button" variant="ghost" size="sm" onClick={() => {
+                    setSsrmeFields({
+                      patient_id: "100000030009", patient_name: "Budi Santoso",
+                      practitioner_id: "10009880010", practitioner_name: "dr. Contoh",
+                      organization_id: process.env.NEXT_PUBLIC_SATUSEHAT_ORG_ID || "100000000000001",
+                      organization_name: "STAGING",
+                    });
+                    setSsrmeError("");
+                  }}>Isi contoh demo</Button>
+                  <p className="text-xs text-muted-foreground">Periksa semua identitas sebelum membuat tautan. Contoh demo hanya untuk mode mock atau sandbox.</p>
+                  <div className="flex flex-wrap items-center gap-2">
                   <Button
+                    type="button"
                     variant="outline"
                     size="sm"
                     className="min-h-[44px] sm:min-h-9"
@@ -1246,6 +1321,7 @@ export default function Home() {
                     Buat tautan persetujuan (CHLink)
                   </Button>
                   <Button
+                    type="button"
                     variant="outline"
                     size="sm"
                     className="min-h-[44px] sm:min-h-9"
@@ -1268,6 +1344,7 @@ export default function Home() {
                     />
                     Mode darurat (EMERGENCY)
                   </label>
+                  </div>
                 </div>
 
                 <div className="mt-3 rounded-md border border-border bg-muted/40 p-3" aria-live="polite">

@@ -159,6 +159,30 @@ test("help dialog has no serious accessibility violations", async ({ page }) => 
   ).toEqual([]);
 });
 
+test("integration forms use entered identifiers and validate SSRME identity", async ({ page }) => {
+  await waitLoaded(page);
+  await page.getByRole("tab", { name: "Integrasi" }).click();
+  await expect(page.locator("#inbound-ihs")).toHaveValue("");
+
+  let requestedIdentifier = "";
+  await page.route("**/api/proxy/api/v1/satusehat/inbound/Patient?*", async (route) => {
+    requestedIdentifier = new URL(route.request().url()).searchParams.get("identifier") || "";
+    await route.fulfill({ json: { ok: true, data: { resourceType: "Bundle" } } });
+  });
+  await page.locator("#inbound-ihs").fill("123456789");
+  await page.getByRole("button", { name: "Ambil Patient", exact: true }).click();
+  await expect(page.getByText(/"resourceType": "Bundle"/)).toBeVisible();
+  expect(requestedIdentifier).toBe("https://fhir.kemkes.go.id/id/ihs-number|123456789");
+
+  await page.getByRole("button", { name: "Buat tautan persetujuan (CHLink)" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Lengkapi seluruh identitas" })).toBeVisible();
+  await page.getByRole("button", { name: "Isi contoh demo" }).nth(1).click();
+  await expect(page.locator("#ssrme-patient_id")).toHaveValue("100000030009");
+  await page.locator("#ssrme-patient_id").fill("bukan-ihs");
+  await page.getByRole("button", { name: "Buat tautan persetujuan (CHLink)" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "harus berupa angka" })).toBeVisible();
+});
+
 // --- Mobile layout (R-03 / antislop-layoutmobile) ---
 test.describe("mobile layout", () => {
   test("no horizontal overflow across all tabs @mobile", async ({ page }) => {
