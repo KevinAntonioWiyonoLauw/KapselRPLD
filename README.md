@@ -49,6 +49,17 @@ Detail: lihat `docs/architecture.md` dan roadmap di `docs/ROADMAP.md`.
 
 Prasyarat: Docker + Docker Compose.
 
+Untuk mengembangkan dashboard tanpa Docker, gunakan Node.js 22 dan pnpm 10.12.2:
+
+```bash
+cd frontend
+corepack enable
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Image Docker dashboard menjalankan build produksi (`pnpm build` lalu `node server.js`).
+
 ```bash
 cp .env.example .env          # sesuaikan bila perlu
 docker compose up -d --build  # db, mocks, backend, worker, scheduler, dashboard
