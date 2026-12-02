@@ -14,13 +14,17 @@ Tiga peran, dari paling rendah ke paling tinggi:
 - `ADMIN_API_TOKEN` default ditolak saat `APP_ENV != development` (guard).
 
 ## Endpoint auth
-- `POST /api/v1/auth/login` body `{"token": "..."}` → `{"ok": true, "role": "admin|operator|viewer"}`.
+- `POST /api/v1/auth/login` dengan `username`, `password`, `remember` → token sesi acak dan peran.
+- `POST /api/v1/auth/login` dengan `token` tetap menerima token API lama untuk klien API.
+- `POST /api/v1/auth/logout` (Bearer token sesi) → cabut sesi.
 - `GET /api/v1/auth/me` (Bearer) → `{"role": ...}`.
 - `GET /api/v1/auth/roles` → peran mana yang terkonfigurasi (tanpa secret).
 
 ## Login UI (dashboard)
-- Kolom token di header + tombol "Muat ulang". Setelah data dimuat, dashboard memanggil
-  `/auth/me` dan menampilkan **badge peran** (admin/operator/viewer).
+- Dashboard memakai username dan password. Token sesi berada di cookie httpOnly;
+  hanya hash token disimpan di database. Sesi biasa berlaku 12 jam, atau 7 hari
+  bila **Ingat saya** dipilih. Logout mencabut token sesi di backend.
+- Dashboard memanggil `/auth/me` dan menampilkan **badge peran** (admin/operator/viewer).
 - Tombol aksi (retry, resolve, inbound, SSRME) **dinonaktifkan** untuk viewer.
   (Backend tetap menegakkan otorisasi; UI hanya lapisan kenyamanan.)
 

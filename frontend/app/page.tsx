@@ -259,8 +259,12 @@ export default function Home() {
   }, [role, loadAll]);
 
   async function handleLogout() {
-    await apiLogout();
-    setRole("");
+    try {
+      await apiLogout();
+      setRole("");
+    } catch (e: any) {
+      setErr(String(e?.message || e));
+    }
   }
 
   // Theme: read the class set by the pre-paint script, then keep in sync.

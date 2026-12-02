@@ -38,7 +38,8 @@ export async function login(username: string, password: string, remember: boolea
 }
 
 export async function logout() {
-  await fetch("/api/logout", { method: "POST" });
+  const res = await fetch("/api/logout", { method: "POST" });
+  return handle(res);
 }
 
 export async function getSession(): Promise<{ role: string } | null> {

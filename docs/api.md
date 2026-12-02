@@ -21,15 +21,16 @@ Tiga peran, dari paling rendah ke paling tinggi:
 - Endpoint `/health`, `/docs`, `/openapi.json` tidak butuh token. `/api/v1/metrics/prometheus`
   tanpa auth (scrape internal).
 
-### Login (form username+password → peran + token)
+### Login (form username+password → peran + sesi)
 Dashboard memakai **login form** (username + password). Akun demo tiap peran diatur di
 `.env` (`ADMIN_USERNAME`/`ADMIN_PASSWORD`, `OPERATOR_*`, `VIEWER_*`). Endpoint menukar
-kredensial menjadi `role` + **token API peran** (dipakai frontend sebagai Bearer lewat
-cookie httpOnly).
+kredensial menjadi `role` + **token sesi acak** (dipakai frontend sebagai Bearer lewat
+cookie httpOnly). Sesi biasa berlaku 12 jam; `remember: true` berlaku 7 hari. Logout
+mencabut token sesi di backend. Hanya hash token yang disimpan di database.
 ```bash
 curl -s -X POST http://localhost:8000/api/v1/auth/login \
-  -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin123"}'
-# -> {"ok": true, "role": "admin", "token": "<ADMIN_API_TOKEN>"}
+  -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin123","remember":false}'
+# -> {"ok": true, "role": "admin", "token": "<TOKEN_SESI>"}
 ```
 
 Login **token** (kompatibel lama / untuk API) juga didukung: kirim `{"token":"<TOKEN>"}`
@@ -37,6 +38,7 @@ Login **token** (kompatibel lama / untuk API) juga didukung: kirim `{"token":"<T
 
 ```bash
 curl -s -H "Authorization: Bearer $T" http://localhost:8000/api/v1/auth/me   # {"role": "..."}
+curl -s -X POST -H "Authorization: Bearer $T" http://localhost:8000/api/v1/auth/logout
 curl -s http://localhost:8000/api/v1/auth/roles                              # peran terkonfigurasi
 ```
 
@@ -47,7 +49,8 @@ Kolom **Peran** = peran minimum yang dibutuhkan.
 | Method | Path | Peran | Fungsi |
 |--------|------|-------|--------|
 | GET | `/health` (root `/health`) | - | liveness |
-| POST | `/auth/login` | - | tukar token → peran |
+| POST | `/auth/login` | - | login akun → token sesi atau validasi token API lama |
+| POST | `/auth/logout` | - | cabut token sesi dashboard |
 | GET | `/auth/me` | viewer | peran token saat ini |
 | GET | `/auth/roles` | - | peran yang terkonfigurasi |
 | GET | `/systems` | viewer | daftar sistem + tipe + base URL |

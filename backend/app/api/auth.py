@@ -2,26 +2,26 @@
 
 Dua jalur login:
 
-- **Form (default dashboard)**: ``POST /auth/login`` dengan ``{username, password}``.
-  Kredensial demo per peran didefinisikan di ``.env`` (``ADMIN_USERNAME``/``ADMIN_PASSWORD``
-  dst). Bila cocok, server mengembalikan ``role`` **dan** ``token`` (API token peran itu).
-  Frontend menyimpan token di cookie (httpOnly via Next route handler) lalu mengirim
-  ``Authorization: Bearer <token>`` seperti biasa — RBAC backend tetap berlaku penuh.
+- **Form (default dashboard)**: ``POST /auth/login`` dengan ``{username, password, remember}``.
+  Bila cocok, server menerbitkan token sesi acak yang kedaluwarsa dan dapat dicabut.
+  Frontend menyimpannya di cookie httpOnly dan mengirimnya sebagai Bearer token.
 - **Token (backward compatible / API)**: ``POST /auth/login`` dengan ``{token}``
   menukar token -> role (tidak menerbitkan token baru).
 
-Password dibandingkan constant-time. Token yang dikembalikan adalah API token peran
-(``ADMIN_API_TOKEN`` dst) sehingga tetap stateless untuk request berikutnya.
+Password dibandingkan constant-time. Jalur API token lama tetap didukung untuk klien API.
 """
 from __future__ import annotations
 
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
-from app.api.deps import current_role, resolve_role
+from app.api.deps import _bearer, current_role, resolve_role
 from app.config import settings
+from app.core import dashboard_session
+from app.db.session import get_db
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -31,6 +31,7 @@ class LoginRequest(BaseModel):
     username: str | None = None
     password: str | None = None
     token: str | None = None
+    remember: bool = False
 
 
 def _demo_accounts() -> list[tuple[str, str, str, str]]:
@@ -59,13 +60,14 @@ def _match_demo_account(username: str, password: str) -> tuple[str, str] | None:
 
 
 @router.post("/login")
-async def login(payload: LoginRequest):
+async def login(payload: LoginRequest, db: Session = Depends(get_db)):
     # 1) Form login: username + password -> role + token.
     if payload.username is not None and payload.password is not None:
         match = _match_demo_account(payload.username, payload.password)
         if match is None:
             raise HTTPException(401, "Username atau password salah")
-        role, token = match
+        role, _ = match
+        token = dashboard_session.issue(db, username=payload.username, role=role, remember=payload.remember)
         return {"ok": True, "role": role, "token": token}
 
     # 2) Token login (kompatibel lama / API): token -> role.
@@ -81,6 +83,17 @@ async def login(payload: LoginRequest):
 @router.get("/me")
 async def me(role: str = Depends(current_role)):
     return {"role": role}
+
+
+@router.post("/logout")
+async def logout(
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    token = _bearer(authorization)
+    if token:
+        dashboard_session.revoke(db, token)
+    return {"ok": True}
 
 
 @router.get("/roles")

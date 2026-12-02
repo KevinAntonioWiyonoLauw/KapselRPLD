@@ -12,7 +12,8 @@ Buka dashboard di `http://<host>:3000`.
 
 - Masuk dengan **username + password** akun peran (lihat Bab 05 §5.1 untuk daftar peran).
 - Opsi **"Ingat saya"** memperpanjang sesi (cookie httpOnly, aman dari JS).
-- Tombol **Keluar** mengakhiri sesi.
+- Tombol **Keluar** mencabut sesi di backend. Sesi biasa berlaku 12 jam;
+  **Ingat saya** berlaku 7 hari.
 - Lupa/ubah akun: diatur di `.env` (`ADMIN_USERNAME`/`ADMIN_PASSWORD`, dst.) lalu restart backend.
 
 > Sesi disimpan sebagai **cookie httpOnly**; token tidak pernah terekspos ke JavaScript.

@@ -51,7 +51,7 @@ async def test_missing_token_401_and_invalid_403():
         await deps.current_role(authorization=None)
     assert e1.value.status_code == 401
     with pytest.raises(HTTPException) as e2:
-        await deps.current_role(authorization="Bearer bad")
+        await deps.current_role(authorization="Bearer bad", db=type("NoSession", (), {"get": lambda *_: None})())
     assert e2.value.status_code == 403
 
 

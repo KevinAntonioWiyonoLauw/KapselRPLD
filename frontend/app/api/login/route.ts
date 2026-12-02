@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
-// Login route handler: exchanges username+password with the backend, then stores
-// the returned role API token in an httpOnly cookie (session cookie, or 7-day if
-// "ingat saya"). The token is never exposed to client JS.
+// Login route handler: stores the backend's revocable session token in an httpOnly
+// cookie (browser session, or 7-day if "ingat saya").
 export const dynamic = "force-dynamic";
 
 const BACKEND =
@@ -18,7 +17,7 @@ export async function POST(req: NextRequest) {
     res = await fetch(`${BACKEND}/api/v1/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, remember: Boolean(remember) }),
     });
   } catch (e: any) {
     return NextResponse.json(
@@ -36,6 +35,7 @@ export async function POST(req: NextRequest) {
   }
 
   const out = NextResponse.json({ ok: true, role: data.role });
+  out.headers.set("Cache-Control", "no-store");
   const base = {
     name: "kapsel_token",
     value: data.token as string,

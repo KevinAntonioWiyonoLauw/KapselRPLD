@@ -14,9 +14,12 @@ from __future__ import annotations
 
 import secrets
 
-from fastapi import Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
+from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.core import dashboard_session
+from app.db.session import get_db
 
 _DEFAULT_TOKEN = "change_me_admin_token"
 
@@ -51,10 +54,16 @@ def resolve_role(token: str | None) -> str | None:
     return None
 
 
-async def current_role(authorization: str | None = Header(default=None)) -> str:
+async def current_role(
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+) -> str:
     """Resolve the caller's role or raise 401/403."""
     _check_default_guard()
-    role = resolve_role(_bearer(authorization))
+    token = _bearer(authorization)
+    role = resolve_role(token)
+    if role is None and token:
+        role = dashboard_session.role_for(db, token)
     if role is None:
         if _bearer(authorization) is None:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing bearer token")
@@ -63,8 +72,11 @@ async def current_role(authorization: str | None = Header(default=None)) -> str:
 
 
 def _require_at_least(min_role: str):
-    async def dep(authorization: str | None = Header(default=None)) -> str:
-        role = await current_role(authorization)
+    async def dep(
+        authorization: str | None = Header(default=None),
+        db: Session = Depends(get_db),
+    ) -> str:
+        role = await current_role(authorization, db)
         if _ROLE_RANK[role] < _ROLE_RANK[min_role]:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                                 detail=f"Butuh role minimal '{min_role}'")

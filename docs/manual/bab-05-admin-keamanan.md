@@ -30,6 +30,10 @@ Admin selalu menurunkan hak admin.
 Login form memakai akun per peran (`ADMIN_USERNAME/PASSWORD`, `OPERATOR_*`, `VIEWER_*`).
 Akun hanya aktif bila **username + password + token peran** terisi. Ganti password demo
 (`admin123`/`operator123`/`viewer123`) sebelum dipakai di luar demo.
+Login dashboard menerbitkan token sesi acak yang disimpan sebagai hash di database.
+Sesi biasa kedaluwarsa dalam 12 jam; opsi **Ingat saya** berlaku 7 hari. Logout
+mencabut sesi itu. Token API peran tetap dipakai untuk klien API lama dan tidak
+pernah dikirim ke browser saat login form.
 
 ## 5.3 Manajemen & rotasi token
 
