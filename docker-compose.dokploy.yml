@@ -24,8 +24,6 @@ x-api: &api
   env_file:
     - path: .env
       required: false
-  volumes:
-    - ./fixtures:/app/fixtures:ro
   depends_on:
     db:
       condition: service_healthy

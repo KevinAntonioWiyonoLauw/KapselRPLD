@@ -120,7 +120,12 @@ def seed_terminology(db):
 
 
 def load_fixtures_into_mocks():
-    """Push synthetic resources into the mock EHR (openmrs) and mock SATUSEHAT."""
+    """Push synthetic resources into the mock EHR (openmrs) and mock SATUSEHAT.
+
+    Hanya relevan bila ada sistem ber-mode ``mock``. Di deployment nyata
+    (semua mode real/sandbox) fungsi ini dilewati oleh ``main`` supaya tidak
+    memunculkan WARN yang menyesatkan.
+    """
     base_ehr = settings.openmrs_mock_url  # http://mock-ehr:8100/openmrs
     try:
         with httpx.Client(timeout=10) as client:
@@ -140,6 +145,13 @@ def load_fixtures_into_mocks():
         print(f"WARN: could not load fixtures into mocks: {exc}")
 
 
+def _any_mock_mode() -> bool:
+    return any(
+        mode == "mock"
+        for mode in (settings.openmrs_mode, settings.openemr_mode, settings.satusehat_mode)
+    )
+
+
 def main():
     init_db()
     db = SessionLocal()
@@ -152,7 +164,10 @@ def main():
         print("seeded: systems, policies, mappings, terminology")
     finally:
         db.close()
-    load_fixtures_into_mocks()
+    if _any_mock_mode():
+        load_fixtures_into_mocks()
+    else:
+        print("skip fixtures: semua sistem ber-mode real/sandbox (tidak ada mock)")
 
 
 if __name__ == "__main__":
