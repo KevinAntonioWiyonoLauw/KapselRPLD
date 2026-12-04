@@ -16,17 +16,24 @@ Dokploy memakai **`docker-compose.dokploy.yml`**: image ditarik dari **GHCR**, t
 | Registry | `ghcr.io/kevinantoniowiyonolauw/kapselrpld-*` |
 | Network Traefik | `dokploy-network` (dibuat otomatis oleh Dokploy) |
 
-Empat subdomain yang dipakai:
+Empat subdomain yang dipakai (bisa diganti lewat variabel environment — lihat bawah):
 
-| Subdomain | Service | Port container |
-|-----------|---------|----------------|
-| `kapsel.technosmart.id` | dashboard | 3000 |
-| `api.kapsel.technosmart.id` | backend | 8000 |
-| `openmrs.kapsel.technosmart.id` | openmrs | 8080 |
-| `openemr.kapsel.technosmart.id` | openemr | 80 |
+| Variabel | Default | Service | Port container |
+|----------|---------|---------|----------------|
+| `DASHBOARD_HOST` | `kapsel.technosmart.id` | dashboard | 3000 |
+| `API_HOST` | `api.kapsel.technosmart.id` | backend | 8000 |
+| `OPENMRS_HOST` | `openmrs.kapsel.technosmart.id` | openmrs | 8080 |
+| `OPENEMR_HOST` | `openemr.kapsel.technosmart.id` | openemr | 80 |
+
+Domain **tidak di-hardcode** di compose. Ganti nilainya di tab Environment Dokploy, lalu
+redeploy — tidak perlu mengubah file apa pun. Domain apa pun bisa dipakai, termasuk
+subdomain tiga level (`openmrs.kapsel.domainmu.com`).
 
 Buat **A record** untuk keempatnya ke IP server **sebelum** menambah domain di Dokploy.
 Kalau domain ditambahkan lebih dulu, Let's Encrypt gagal dan sertifikat tidak terbit.
+
+> Jangan lupa memperbarui `ALLOWED_HOSTS` dan `CORS_ORIGINS` di Environment setiap kali
+> domain berubah. Kalau tidak, backend menolak request dengan 400 (host tidak diizinkan).
 
 ---
 
@@ -45,20 +52,19 @@ Kalau dibiarkan private, Dokploy tidak bisa menarik image. Alternatifnya: tambah
 credential di **Dokploy → Settings → Registry** dengan `ghcr.io` + Personal Access Token
 (scope `read:packages`).
 
-### Mengganti domain API pada dashboard
+### Mengganti domain pada dashboard
 
-`NEXT_PUBLIC_*` **dibekukan saat build**, bukan dibaca saat runtime. Dua variabel yang
-termasuk kategori ini:
+Sejak link dokumentasi API diarahkan lewat proxy same-origin (`/api/proxy/docs`), dashboard
+**tidak lagi bergantung pada domain API saat build**. Yang tersisa hanya satu variabel:
 
 | Variabel | Dipakai di | Default workflow |
 |----------|-----------|------------------|
-| `NEXT_PUBLIC_API_BASE` | `lib/api.ts` (link Swagger) | `https://api.kapsel.technosmart.id` |
 | `NEXT_PUBLIC_SATUSEHAT_ORG_ID` | `app/page.tsx` (tab SSRME) | kosong |
 
-`app/page.tsx` bertanda `"use client"`, jadi `NEXT_PUBLIC_SATUSEHAT_ORG_ID` juga ikut
-ter-bake. Menyetelnya di tab Environment Dokploy **tidak berpengaruh**.
+`app/page.tsx` bertanda `"use client"`, jadi `NEXT_PUBLIC_*` dibekukan saat build dan
+menyetelnya di tab Environment Dokploy **tidak berpengaruh**.
 
-Kalau salah satu nilai berubah:
+Kalau nilainya berubah:
 
 1. Ubah **Settings → Secrets and variables → Actions → Variables**
 2. Jalankan ulang workflow `build-images`

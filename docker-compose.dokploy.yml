@@ -75,7 +75,7 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=dokploy-network
-      - traefik.http.routers.kapsel-api.rule=Host(`api.kapsel.technosmart.id`)
+      - traefik.http.routers.kapsel-api.rule=Host(`${API_HOST:-api.kapsel.technosmart.id}`)
       - traefik.http.routers.kapsel-api.entrypoints=websecure
       - traefik.http.routers.kapsel-api.tls.certResolver=letsencrypt
       - traefik.http.services.kapsel-api.loadbalancer.server.port=8000
@@ -112,7 +112,7 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=dokploy-network
-      - traefik.http.routers.kapsel.rule=Host(`kapsel.technosmart.id`)
+      - traefik.http.routers.kapsel.rule=Host(`${DASHBOARD_HOST:-kapsel.technosmart.id}`)
       - traefik.http.routers.kapsel.entrypoints=websecure
       - traefik.http.routers.kapsel.tls.certResolver=letsencrypt
       - traefik.http.services.kapsel.loadbalancer.server.port=3000
@@ -164,7 +164,7 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=dokploy-network
-      - traefik.http.routers.kapsel-openmrs.rule=Host(`openmrs.kapsel.technosmart.id`)
+      - traefik.http.routers.kapsel-openmrs.rule=Host(`${OPENMRS_HOST:-openmrs.kapsel.technosmart.id}`)
       - traefik.http.routers.kapsel-openmrs.entrypoints=websecure
       - traefik.http.routers.kapsel-openmrs.tls.certResolver=letsencrypt
       - traefik.http.services.kapsel-openmrs.loadbalancer.server.port=8080
@@ -210,7 +210,7 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=dokploy-network
-      - traefik.http.routers.kapsel-openemr.rule=Host(`openemr.kapsel.technosmart.id`)
+      - traefik.http.routers.kapsel-openemr.rule=Host(`${OPENEMR_HOST:-openemr.kapsel.technosmart.id}`)
       - traefik.http.routers.kapsel-openemr.entrypoints=websecure
       - traefik.http.routers.kapsel-openemr.tls.certResolver=letsencrypt
       - traefik.http.services.kapsel-openemr.loadbalancer.server.port=80

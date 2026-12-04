@@ -38,7 +38,7 @@ import {
   YAxis,
 } from "recharts";
 
-import { API_BASE, apiGet, apiPost, logout as apiLogout, getSession } from "../lib/api";
+import { apiGet, apiPost, logout as apiLogout, getSession } from "../lib/api";
 import LoginForm from "../components/LoginForm";
 import TransformPanel from "../components/TransformPanel";
 import HelpDialog from "../components/HelpDialog";
@@ -1428,7 +1428,7 @@ export default function Home() {
             {lastUpdated ? ` · diperbarui ${lastUpdated}` : ""}
           </span>
           <a
-            href={`${API_BASE}/docs`}
+            href="/api/proxy/docs"
             target="_blank"
             rel="noreferrer"
             className="rounded underline-offset-2 hover:underline"
