@@ -12,7 +12,7 @@ Dokploy memakai **`docker-compose.dokploy.yml`**: image ditarik dari **GHCR**, t
 
 | Hal | Nilai |
 |-----|-------|
-| Domain | `technosmart.id` (A record ke IP server) |
+| Domain | `kevinio.my.id` (A record ke IP server) |
 | Registry | `ghcr.io/kevinantoniowiyonolauw/kapselrpld-*` |
 | Network Traefik | `dokploy-network` (dibuat otomatis oleh Dokploy) |
 
@@ -20,10 +20,10 @@ Empat subdomain yang dipakai (bisa diganti lewat variabel environment — lihat 
 
 | Variabel | Default | Service | Port container |
 |----------|---------|---------|----------------|
-| `DASHBOARD_HOST` | `kapsel.technosmart.id` | dashboard | 3000 |
-| `API_HOST` | `api.kapsel.technosmart.id` | backend | 8000 |
-| `OPENMRS_HOST` | `openmrs.kapsel.technosmart.id` | openmrs | 8080 |
-| `OPENEMR_HOST` | `openemr.kapsel.technosmart.id` | openemr | 80 |
+| `DASHBOARD_HOST` | `kapsel.kevinio.my.id` | dashboard | 3000 |
+| `API_HOST` | `api.kapsel.kevinio.my.id` | backend | 8000 |
+| `OPENMRS_HOST` | `openmrs.kapsel.kevinio.my.id` | openmrs | 8080 |
+| `OPENEMR_HOST` | `openemr.kapsel.kevinio.my.id` | openemr | 80 |
 
 Domain **tidak di-hardcode** di compose. Ganti nilainya di tab Environment Dokploy, lalu
 redeploy — tidak perlu mengubah file apa pun. Domain apa pun bisa dipakai, termasuk
@@ -34,6 +34,35 @@ Kalau domain ditambahkan lebih dulu, Let's Encrypt gagal dan sertifikat tidak te
 
 > Jangan lupa memperbarui `ALLOWED_HOSTS` dan `CORS_ORIGINS` di Environment setiap kali
 > domain berubah. Kalau tidak, backend menolak request dengan 400 (host tidak diizinkan).
+
+### ⚠️ Cloudflare Universal SSL hanya satu level
+
+Sertifikat gratis Cloudflare punya SAN `*.domain.tld` — cocok untuk **satu** label saja:
+
+```
+kapsel.domain.tld          ✅ tertutup *.domain.tld
+api.kapsel.domain.tld      ❌ dua level, TLS handshake GAGAL
+```
+
+Gejalanya: `curl` gagal dengan `SEC_E_ILLEGAL_MESSAGE` / `SSL alert`, atau Cloudflare
+mengembalikan 5xx. `kapsel.domain.tld` jalan, tapi `api.kapsel.domain.tld` tidak.
+
+Pilih salah satu:
+
+**A. Matikan proxy Cloudflare (DNS only / grey cloud)** — paling cepat
+Traefik menerbitkan sertifikat Let's Encrypt sendiri per hostname, tanpa batas kedalaman.
+Cocok juga untuk penerbitan sertifikat pertama, karena HTTP-01 butuh port 80 langsung.
+Konsekuensi: IP origin terekspos.
+
+**B. Ratakan nama jadi satu level** — bila proxy harus tetap aktif
+```
+api.kapsel.domain.tld      → kapsel-api.domain.tld
+openmrs.kapsel.domain.tld  → kapsel-openmrs.domain.tld
+openemr.kapsel.domain.tld  → kapsel-openemr.domain.tld
+```
+
+**C. Advanced Certificate Manager** (berbayar) bila nama tiga level wajib dipertahankan
+dengan proxy aktif.
 
 ---
 
@@ -243,6 +272,8 @@ Login dashboard di `https://kapsel.technosmart.id`.
 
 | Gejala | Penyebab | Solusi |
 |--------|----------|--------|
+| `api.kapsel.domain.tld` TLS gagal, tapi `kapsel.domain.tld` jalan | Cloudflare Universal SSL hanya `*.domain.tld` (satu level) | Matikan proxy (grey cloud) atau ratakan nama — lihat bagian Cloudflare di atas |
+| Redirect loop tak berhenti | Cloudflare SSL mode **Flexible** + `FORCE_HTTPS=true` | Set SSL/TLS mode ke **Full (strict)** |
 | Actions gagal: `repository name must be lowercase` | `github.repository_owner` mengandung huruf besar | Sudah ditangani workflow (step *Owner lowercase*). Jangan hardcode nama owner berhuruf besar di compose |
 | Deploy gagal di step `COPY .next/standalone` | `output: "standalone"` hilang dari `next.config.js` | Tambahkan, push ulang |
 | Domain 404 / Bad Gateway | Port di label Traefik ≠ port container, atau `ports:` masih ada | Cek `loadbalancer.server.port`; pastikan hanya `expose:` |
