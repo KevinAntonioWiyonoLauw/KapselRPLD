@@ -111,11 +111,15 @@ services:
     restart: unless-stopped
 
   dashboard:
-    build: ./frontend
+    build:
+      context: ./frontend
+      # NEXT_PUBLIC_* dibekukan saat build, bukan runtime. Nilai ini harus
+      # lewat build args; menaruhnya di `environment` tidak berpengaruh.
+      args:
+        NEXT_PUBLIC_API_BASE: http://localhost:${APP_PORT:-8000}
+        NEXT_PUBLIC_SATUSEHAT_ORG_ID: ${SATUSEHAT_ORG_ID:-}
     environment:
-      NEXT_PUBLIC_API_BASE: http://localhost:${APP_PORT:-8000}
       BACKEND_INTERNAL_URL: http://backend:8000
-      NEXT_PUBLIC_SATUSEHAT_ORG_ID: ${SATUSEHAT_ORG_ID:-}
     ports:
       - "3000:3000"
     depends_on:

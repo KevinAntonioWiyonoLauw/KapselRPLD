@@ -1,0 +1,225 @@
+# Deploy Dokploy — SATU file compose (Dokploy hanya menerima satu path).
+# Perbedaan penting dari docker-compose.yml:
+#   - pull-only: image dari GHCR, tidak ada `build:` di server
+#   - tidak ada `ports:` -> semua trafik masuk lewat Traefik (dokploy-network)
+#   - mocks (mock-ehr, mock-satusehat, hapi-validator) dibuang: mode real tidak memakainya
+#   - OpenMRS healthcheck dimatikan: boot Liquibase 15-20 menit akan salah dianggap gagal
+#
+# Prasyarat di panel Dokploy:
+#   Compose Path : docker-compose.dokploy.yml
+#   Environment  : lihat deploy/dokploy/README.md
+#   Domains      : 4 subdomain, A record -> IP server
+
+x-log: &log
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-api: &api
+  image: ghcr.io/kevinantoniowiyonolauw/kapselrpld-backend:latest
+  pull_policy: always
+  restart: unless-stopped
+  logging: *log
+  env_file:
+    - path: .env
+      required: false
+  volumes:
+    - ./fixtures:/app/fixtures:ro
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *log
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-middleware}
+      POSTGRES_USER: ${POSTGRES_USER:-middleware}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-middleware} -d ${POSTGRES_DB:-middleware}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *log
+    expose:
+      - "6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    <<: *api
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-middleware}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-middleware}
+    expose:
+      - "8000"
+    networks:
+      - default
+      - dokploy-network
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.http.routers.kapsel-api.rule=Host(`api.kapsel.technosmart.id`)
+      - traefik.http.routers.kapsel-api.entrypoints=websecure
+      - traefik.http.routers.kapsel-api.tls.certResolver=letsencrypt
+      - traefik.http.services.kapsel-api.loadbalancer.server.port=8000
+
+  worker:
+    <<: *api
+    command: ["python", "-m", "app.queue.worker"]
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-middleware}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-middleware}
+
+  scheduler:
+    <<: *api
+    command: ["python", "-m", "app.scheduler.runner"]
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-middleware}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-middleware}
+
+  dashboard:
+    image: ghcr.io/kevinantoniowiyonolauw/kapselrpld-dashboard:latest
+    pull_policy: always
+    restart: unless-stopped
+    logging: *log
+    environment:
+      # BACKEND_INTERNAL_URL dibaca runtime oleh route handler Next.js.
+      # NEXT_PUBLIC_* TIDAK bisa di sini — nilainya sudah dibekukan saat build.
+      BACKEND_INTERNAL_URL: http://backend:8000
+    expose:
+      - "3000"
+    depends_on:
+      backend:
+        condition: service_started
+    networks:
+      - default
+      - dokploy-network
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.http.routers.kapsel.rule=Host(`kapsel.technosmart.id`)
+      - traefik.http.routers.kapsel.entrypoints=websecure
+      - traefik.http.routers.kapsel.tls.certResolver=letsencrypt
+      - traefik.http.services.kapsel.loadbalancer.server.port=3000
+
+  # ---------------- OpenMRS (real) ----------------
+  openmrs-db:
+    image: mysql:8.0
+    restart: unless-stopped
+    logging: *log
+    environment:
+      MYSQL_DATABASE: openmrs
+      MYSQL_USER: openmrs
+      MYSQL_PASSWORD: ${OPENMRS_DB_PASSWORD:?OPENMRS_DB_PASSWORD wajib diisi}
+      MYSQL_ROOT_PASSWORD: ${OPENMRS_DB_ROOT_PASSWORD:?OPENMRS_DB_ROOT_PASSWORD wajib diisi}
+    volumes:
+      - openmrs_db:/var/lib/mysql
+    expose:
+      - "3306"
+    command: >
+      --default-authentication-plugin=mysql_native_password
+      --innodb-buffer-pool-size=128M
+      --performance-schema=OFF
+      --skip-name-resolve
+
+  openmrs:
+    image: openmrs/openmrs-reference-application-distro:latest
+    restart: unless-stopped
+    logging: *log
+    environment:
+      DB_HOST: openmrs-db
+      DB_DATABASE: openmrs
+      DB_USERNAME: openmrs
+      DB_PASSWORD: ${OPENMRS_DB_PASSWORD}
+      DB_CREATE_TABLES: "true"
+      DB_AUTO_UPDATE: "true"
+      # Turun dari 1800m/512m. SerialGC + TieredStopAtLevel=1 menekan RSS JVM.
+      JAVA_OPTS: "-Xmx1000m -XX:MaxMetaspaceSize=384m -XX:+UseSerialGC -XX:TieredStopAtLevel=1"
+    expose:
+      - "8080"
+    depends_on:
+      - openmrs-db
+    # Boot pertama = Liquibase ~700 changeset (15-20 menit di 2 vCPU).
+    # Healthcheck akan menandai deploy gagal padahal masih berjalan.
+    healthcheck:
+      disable: true
+    networks:
+      - default
+      - dokploy-network
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.http.routers.kapsel-openmrs.rule=Host(`openmrs.kapsel.technosmart.id`)
+      - traefik.http.routers.kapsel-openmrs.entrypoints=websecure
+      - traefik.http.routers.kapsel-openmrs.tls.certResolver=letsencrypt
+      - traefik.http.services.kapsel-openmrs.loadbalancer.server.port=8080
+
+  # ---------------- OpenEMR (real) ----------------
+  openemr-db:
+    image: mysql:8.0
+    restart: unless-stopped
+    logging: *log
+    environment:
+      MYSQL_ROOT_PASSWORD: ${OPENEMR_DB_ROOT_PASSWORD:?OPENEMR_DB_ROOT_PASSWORD wajib diisi}
+    volumes:
+      - openemr_db:/var/lib/mysql
+    expose:
+      - "3306"
+    command: >
+      --default-authentication-plugin=mysql_native_password
+      --skip-ssl
+      --innodb-buffer-pool-size=128M
+      --performance-schema=OFF
+
+  openemr:
+    image: openemr/openemr:latest
+    restart: unless-stopped
+    logging: *log
+    environment:
+      MYSQL_HOST: openemr-db
+      MYSQL_ROOT_PASS: ${OPENEMR_DB_ROOT_PASSWORD}
+      MYSQL_USER: openemr
+      MYSQL_PASS: ${OPENEMR_DB_PASSWORD:?OPENEMR_DB_PASSWORD wajib diisi}
+      OE_USER: ${OPENEMR_ADMIN_USER:-admin}
+      OE_PASS: ${OPENEMR_ADMIN_PASS:?OPENEMR_ADMIN_PASS wajib diisi}
+    volumes:
+      # Paksa plaintext: MySQL 8 self-signed vs client MariaDB di container OpenEMR.
+      - ./scripts/openemr/my.cnf:/etc/my.cnf:ro
+    expose:
+      - "80"
+    depends_on:
+      - openemr-db
+    networks:
+      - default
+      - dokploy-network
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.http.routers.kapsel-openemr.rule=Host(`openemr.kapsel.technosmart.id`)
+      - traefik.http.routers.kapsel-openemr.entrypoints=websecure
+      - traefik.http.routers.kapsel-openemr.tls.certResolver=letsencrypt
+      - traefik.http.services.kapsel-openemr.loadbalancer.server.port=80
+
+volumes:
+  pgdata:
+  openmrs_db:
+  openemr_db:
+
+networks:
+  dokploy-network:
+    external: true
