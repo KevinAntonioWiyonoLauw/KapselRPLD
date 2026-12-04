@@ -106,22 +106,44 @@ jobs:
       - name: Trigger deploy Dokploy
         env:
           HOOK: ${{ secrets.DOKPLOY_DEPLOY_WEBHOOK }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
         run: |
-          # Dokploy membalas 200 + JSON saat job deploy dijadwalkan.
-          # Retry karena Traefik/panel bisa sesaat tidak siap.
+          # Webhook Dokploy meniru payload GitHub, BUKAN {"branch": "..."}.
+          # Wajib:
+          #   - header X-GitHub-Event: push (dipakai extractBranchName)
+          #   - body.ref = "refs/heads/<branch>" (harus sama dengan branch di Dokploy)
+          # Tanpa header itu, Dokploy membalas 301 {"message":"Branch Not Match"}.
+          # `commits` disertakan agar watchPaths (bila diset) bisa dicocokkan.
+          payload=$(cat <<JSON
+          {
+            "ref": "refs/heads/main",
+            "after": "${SHA}",
+            "repository": { "full_name": "${REPO}" },
+            "commits": [
+              { "id": "${SHA}", "message": "ci: build images",
+                "added": [], "removed": [],
+                "modified": ["backend/Dockerfile", "frontend/Dockerfile"] }
+            ]
+          }
+          JSON
+          )
+
           for i in 1 2 3; do
             code=$(curl -sS -o /tmp/hook.out -w '%{http_code}' \
-              --max-time 30 -X POST "$HOOK" || echo "000")
+              --max-time 40 -X POST "$HOOK" \
+              -H 'Content-Type: application/json' \
+              -H 'X-GitHub-Event: push' \
+              --data-binary "$payload" || echo "000")
             echo "percobaan $i -> HTTP $code"
+            echo "respons: $(head -c 300 /tmp/hook.out)"
             if [ "$code" -ge 200 ] && [ "$code" -lt 300 ]; then
               echo "deploy dijadwalkan"
-              head -c 400 /tmp/hook.out || true
               exit 0
             fi
             sleep $((i * 10))
           done
           echo "::error::Webhook deploy gagal (HTTP $code)"
-          head -c 400 /tmp/hook.out || true
           exit 1
 
       - name: Catat ringkasan
