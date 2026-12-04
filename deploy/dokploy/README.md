@@ -101,6 +101,26 @@ Kalau nilainya berubah:
 
 Mengubah nilai di tab Environment Dokploy **tidak akan berpengaruh** pada dashboard.
 
+### Auto-deploy setelah build (webhook Dokploy)
+
+Workflow `build-images` punya job `deploy` yang berjalan **setelah** kedua image
+berhasil di-push ke GHCR. Job itu memanggil webhook deploy Dokploy, sehingga
+`push ke main` → build → image baru → container di-recreate, tanpa klik manual.
+
+Sekali saja, set secret repo (nilainya URL webhook dari
+**Dokploy → app → Deployments → Webhook**):
+
+```bash
+gh secret set DOKPLOY_DEPLOY_WEBHOOK
+# tempel: <panel>/api/deploy/compose/<token>
+```
+
+Kenapa secret, bukan ditulis di file: repo ini **publik**, dan token webhook
+setara izin memicu deploy.
+
+Job `deploy` hanya jalan pada `push` ke `main` — tidak pada PR, tidak pada fork.
+Kalau secret belum diset, job gagal dengan pesan yang jelas alih-alih diam.
+
 ---
 
 ## 2. Buat Compose service di Dokploy
@@ -272,6 +292,7 @@ Login dashboard di `https://kapsel.technosmart.id`.
 
 | Gejala | Penyebab | Solusi |
 |--------|----------|--------|
+| Login sukses (POST 200) tapi semua data 502 `fetch failed`; `/api/proxy/health` 200 sedangkan GET lain 502 | `FORCE_HTTPS=true` membuat GET internal di-307 ke `https://backend:8000` | Route handler sudah mengirim `x-forwarded-proto: https`. Pastikan image dashboard terbaru ter-deploy |
 | Dashboard login gagal, `/api/proxy/*` balas **400 `Invalid host header`** | `ALLOWED_HOSTS` tidak memuat host internal `backend` | Tambahkan `backend,backend:8000` ke `ALLOWED_HOSTS` |
 | `api.kapsel.domain.tld` TLS gagal, tapi `kapsel.domain.tld` jalan | Cloudflare Universal SSL hanya `*.domain.tld` (satu level) | Matikan proxy (grey cloud) atau ratakan nama — lihat bagian Cloudflare di atas |
 | Redirect loop tak berhenti | Cloudflare SSL mode **Flexible** + `FORCE_HTTPS=true` | Set SSL/TLS mode ke **Full (strict)** |
