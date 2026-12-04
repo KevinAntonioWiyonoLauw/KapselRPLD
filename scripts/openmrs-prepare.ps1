@@ -32,15 +32,15 @@ function Invoke-Sql([string]$sql) {
   $tmp = [System.IO.Path]::GetTempFileName()
   try {
     [System.IO.File]::WriteAllText($tmp, $sql, (New-Object System.Text.UTF8Encoding($false)))
-    Get-Content -Raw $tmp | docker exec -i $DbContainer mysql "-uroot" "-p$RootPass" $DbName
+    Get-Content -Raw $tmp | docker exec -i -e "MYSQL_PWD=$RootPass" $DbContainer mysql "-uroot" $DbName
   } finally {
     Remove-Item $tmp -ErrorAction SilentlyContinue
   }
 }
 
 Write-Host "== 1) Trigger BEFORE INSERT: isi uuid bila NULL (semua tabel ber-kolom uuid) ==" -ForegroundColor Cyan
-$tables = (docker exec $DbContainer mysql "-uroot" "-p$RootPass" $DbName -N -e `
-  "SELECT table_name FROM information_schema.columns WHERE table_schema='$DbName' AND column_name='uuid';") 2>$null
+$tables = (docker exec -e "MYSQL_PWD=$RootPass" $DbContainer mysql "-uroot" $DbName -N -e `
+  "SELECT table_name FROM information_schema.columns WHERE table_schema='$DbName' AND column_name='uuid';")
 $sb = New-Object System.Text.StringBuilder
 foreach ($t in ($tables -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
   [void]$sb.AppendLine("DROP TRIGGER IF EXISTS trg_uuid_$t;")

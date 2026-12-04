@@ -53,6 +53,12 @@ class HttpFhirAdapter:
             summ = summarize_error_body(resp.text)
             return AdapterResult(ok=False, http_status=status, error=make_error(
                 "unknown", error_message(f"Respons tak terduga ({status})", summ), retryable=False, detail=summ))
+        if status >= 300:
+            loc = resp.headers.get("location", "")
+            return AdapterResult(ok=False, http_status=status, error=make_error(
+                "connectivity",
+                f"Server {self.name} belum siap (redirect {status}" + (f" ke {loc}" if loc else "") + ")",
+                retryable=True, detail=loc or resp.text[:400]))
 
         body = resp.json() if resp.content else {}
         if body.get("resourceType") == "Bundle":

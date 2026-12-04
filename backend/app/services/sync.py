@@ -669,12 +669,20 @@ async def _process_job_impl(db: Session, job: SyncJob) -> SyncJob:
                 new_id = result.resource["id"]
                 src_pid = _patient_source_id(job, resource)
                 if src_pid:
+                    src_fhir_id = str(resource.get("id") or "").strip()
                     identity.upsert_mapping(db, resource_type="Patient", source_system_id=source.id,
                                             target_system_id=target.id, source_identifier=src_pid,
                                             target_identifier=new_id, validation_status="verified")
                     identity.upsert_mapping(db, resource_type="Patient", source_system_id=target.id,
                                             target_system_id=source.id, source_identifier=new_id,
-                                            target_identifier=src_pid, validation_status="verified")
+                                            target_identifier=src_fhir_id or src_pid, validation_status="verified")
+                    # Also map the source FHIR resource id (e.g. OpenEMR UUID) when it differs
+                    # from identifier[0].value (e.g. OpenEMR numeric pubpid), because dependent
+                    # Encounter/Observation resources reference Patient/{resource.id}.
+                    if src_fhir_id and src_fhir_id != src_pid:
+                        identity.upsert_mapping(db, resource_type="Patient", source_system_id=source.id,
+                                                target_system_id=target.id, source_identifier=src_fhir_id,
+                                                target_identifier=new_id, validation_status="verified")
                     _record_sync_baselines(db, job, resource, (result.resource.get("meta") or {}).get("lastUpdated"))
             # Store Encounter mapping so dependent Observations can reference it.
             if job.resource_type == "Encounter" and result.resource and result.resource.get("id"):
