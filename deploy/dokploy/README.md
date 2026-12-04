@@ -272,6 +272,7 @@ Login dashboard di `https://kapsel.technosmart.id`.
 
 | Gejala | Penyebab | Solusi |
 |--------|----------|--------|
+| Dashboard login gagal, `/api/proxy/*` balas **400 `Invalid host header`** | `ALLOWED_HOSTS` tidak memuat host internal `backend` | Tambahkan `backend,backend:8000` ke `ALLOWED_HOSTS` |
 | `api.kapsel.domain.tld` TLS gagal, tapi `kapsel.domain.tld` jalan | Cloudflare Universal SSL hanya `*.domain.tld` (satu level) | Matikan proxy (grey cloud) atau ratakan nama — lihat bagian Cloudflare di atas |
 | Redirect loop tak berhenti | Cloudflare SSL mode **Flexible** + `FORCE_HTTPS=true` | Set SSL/TLS mode ke **Full (strict)** |
 | Actions gagal: `repository name must be lowercase` | `github.repository_owner` mengandung huruf besar | Sudah ditangani workflow (step *Owner lowercase*). Jangan hardcode nama owner berhuruf besar di compose |
