@@ -237,6 +237,7 @@ Login dashboard di `https://kapsel.technosmart.id`.
 
 | Gejala | Penyebab | Solusi |
 |--------|----------|--------|
+| Actions gagal: `repository name must be lowercase` | `github.repository_owner` mengandung huruf besar | Sudah ditangani workflow (step *Owner lowercase*). Jangan hardcode nama owner berhuruf besar di compose |
 | Deploy gagal di step `COPY .next/standalone` | `output: "standalone"` hilang dari `next.config.js` | Tambahkan, push ulang |
 | Domain 404 / Bad Gateway | Port di label Traefik ≠ port container, atau `ports:` masih ada | Cek `loadbalancer.server.port`; pastikan hanya `expose:` |
 | Sertifikat tidak terbit | A record belum ada saat domain ditambahkan | Perbaiki DNS, hapus & tambah ulang domain, redeploy |
