@@ -16,7 +16,10 @@ export async function POST(req: NextRequest) {
   try {
     res = await fetch(`${BACKEND}/api/v1/auth/login`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-proto": "https",
+      },
       body: JSON.stringify({ username, password, remember: Boolean(remember) }),
     });
   } catch (e: any) {

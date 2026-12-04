@@ -80,3 +80,59 @@ jobs:
             ${{ env.REGISTRY }}/${{ steps.owner.outputs.name }}/kapselrpld-dashboard:${{ github.sha }}
           cache-from: type=gha,scope=dashboard
           cache-to: type=gha,mode=max,scope=dashboard
+
+  deploy:
+    # Image sudah ter-push -> beri tahu Dokploy untuk menarik & recreate.
+    # Webhook berisi token rahasia, jadi disimpan sebagai secret repo
+    # (repo ini PUBLIK -- jangan pernah ditulis langsung di file ini).
+    #
+    # Wajib set sekali:
+    #   gh secret set DOKPLOY_DEPLOY_WEBHOOK
+    # Nilainya URL webhook dari Dokploy:
+    #   <panel>/api/deploy/compose/<token>
+    needs: build
+    # Hanya saat push ke main, bukan PR / bukan repo fork
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cek secret tersedia
+        run: |
+          if [ -z "${{ secrets.DOKPLOY_DEPLOY_WEBHOOK }}" ]; then
+            echo "::error::Secret DOKPLOY_DEPLOY_WEBHOOK belum diset."
+            echo "Jalankan: gh secret set DOKPLOY_DEPLOY_WEBHOOK"
+            exit 1
+          fi
+
+      - name: Trigger deploy Dokploy
+        env:
+          HOOK: ${{ secrets.DOKPLOY_DEPLOY_WEBHOOK }}
+        run: |
+          # Dokploy membalas 200 + JSON saat job deploy dijadwalkan.
+          # Retry karena Traefik/panel bisa sesaat tidak siap.
+          for i in 1 2 3; do
+            code=$(curl -sS -o /tmp/hook.out -w '%{http_code}' \
+              --max-time 30 -X POST "$HOOK" || echo "000")
+            echo "percobaan $i -> HTTP $code"
+            if [ "$code" -ge 200 ] && [ "$code" -lt 300 ]; then
+              echo "deploy dijadwalkan"
+              head -c 400 /tmp/hook.out || true
+              exit 0
+            fi
+            sleep $((i * 10))
+          done
+          echo "::error::Webhook deploy gagal (HTTP $code)"
+          head -c 400 /tmp/hook.out || true
+          exit 1
+
+      - name: Catat ringkasan
+        run: |
+          {
+            echo "### Deploy dipicu"
+            echo ""
+            echo "- commit: \`${{ github.sha }}\`"
+            echo "- image: \`latest\` + \`${{ github.sha }}\`"
+            echo "- Dokploy menarik image lalu recreate container"
+            echo ""
+            echo "Pantau di panel Dokploy -> Deployments."
+          } >> "$GITHUB_STEP_SUMMARY"
+

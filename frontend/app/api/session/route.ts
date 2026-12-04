@@ -14,7 +14,9 @@ export async function GET() {
   if (!token) return NextResponse.json({ role: null }, { status: 401 });
   try {
     const res = await fetch(`${BACKEND}/api/v1/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` },
+      // FORCE_HTTPS=true di backend -> GET tanpa header ini di-307 ke https
+      // dan gagal (port internal tidak punya TLS).
+      headers: { Authorization: `Bearer ${token}`, "x-forwarded-proto": "https" },
       cache: "no-store",
     });
     if (!res.ok) return NextResponse.json({ role: null }, { status: 401 });

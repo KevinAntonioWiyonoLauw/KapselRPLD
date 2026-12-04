@@ -11,11 +11,20 @@ const BACKEND =
   process.env.NEXT_PUBLIC_API_BASE ||
   "http://localhost:8000";
 
+// Backend berjalan dengan FORCE_HTTPS=true, dan HTTPSRedirectMiddleware hanya
+// mengecualikan /health & "/". Tanpa header ini, setiap GET dari container ini
+// (yang memang plain HTTP di jaringan internal) akan di-307 ke
+// https://backend:8000 -> handshake gagal -> "fetch failed" -> 502.
+// Traefik sudah menerminasi TLS di depan, jadi klaim https di sini benar.
+const INTERNAL_HEADERS: Record<string, string> = {
+  "x-forwarded-proto": "https",
+};
+
 async function forward(req: NextRequest, path: string[]) {
   const token = (await cookies()).get("kapsel_token")?.value;
   const target = `${BACKEND}/${path.join("/")}${req.nextUrl.search}`;
 
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...INTERNAL_HEADERS };
   const ct = req.headers.get("content-type");
   if (ct) headers["content-type"] = ct;
   if (token) headers["authorization"] = `Bearer ${token}`;

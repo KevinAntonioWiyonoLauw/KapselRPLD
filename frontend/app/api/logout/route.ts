@@ -15,7 +15,7 @@ export async function POST() {
     try {
       const res = await fetch(`${BACKEND}/api/v1/auth/logout`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}`, "x-forwarded-proto": "https" },
         cache: "no-store",
       });
       if (!res.ok) {
