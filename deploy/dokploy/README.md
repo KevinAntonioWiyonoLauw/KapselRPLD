@@ -121,6 +121,29 @@ setara izin memicu deploy.
 Job `deploy` hanya jalan pada `push` ke `main` — tidak pada PR, tidak pada fork.
 Kalau secret belum diset, job gagal dengan pesan yang jelas alih-alih diam.
 
+#### Format request yang benar (penting)
+
+Endpoint `/api/deploy/compose/<token>` **bukan API biasa** — ia meniru webhook
+GitHub. Dokploy memanggil `extractBranchName()` yang membaca **header** dan
+`body.ref`:
+
+```bash
+curl -X POST "$HOOK" \
+  -H 'Content-Type: application/json' \
+  -H 'X-GitHub-Event: push' \
+  -d '{"ref":"refs/heads/main","repository":{"full_name":"owner/repo"}}'
+```
+
+| Kesalahan | Respons |
+|---|---|
+| Body `{"branch":"main"}` | **301** `Branch Not Match` |
+| Tanpa header `X-GitHub-Event: push` | **301** `Branch Not Match` |
+| `ref` tidak sama dengan branch di Dokploy | **301** `Branch Not Match` |
+| Format di atas benar | **200** `Compose deployed successfully` |
+
+`301` di sini **bukan** redirect — itu cara Dokploy menolak. Jangan pakai
+`curl -L`; ia hanya akan mengulang request yang sama.
+
 ---
 
 ## 2. Buat Compose service di Dokploy
