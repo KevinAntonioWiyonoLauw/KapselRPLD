@@ -242,10 +242,27 @@ async def _process_satusehat(db: Session, job: SyncJob, resource: dict, record) 
     prac = settings.satusehat_practitioner_ihs
     rtype = resource.get("resourceType")
 
-    # Resolve patient IHS: verified mapping first, else MPI by NIK, else source id if numeric.
-    mapping = identity.resolve(db, resource_type="Patient", source_system_id=source.id,
-                               target_system_id=job.target_system_id,
-                               source_identifier=_patient_source_id(job, resource) or "")
+    # Resolve patient IHS: verified mapping first, else MPI by NIK.
+    #
+    # Kandidat identifier dicoba BERURUTAN, bukan hanya yang pertama. EHR bisa
+    # mengirim beberapa identifier sekaligus: OpenEMR memberi "pid" di system
+    # http://terminology.hl7.org/CodeSystem/v2-0203 (mis. nilai "2") DAN uuid
+    # resource. Memakai kandidat pertama saja membuat mapping yang dikunci pada
+    # uuid tidak pernah ketemu, sehingga job berakhir needs_review padahal
+    # mapping-nya ada.
+    candidates: list[str] = []
+    for cand in (_patient_source_id(job, resource), job.source_resource_id,
+                 _identifier_value(resource)):
+        if cand and str(cand) not in candidates:
+            candidates.append(str(cand))
+
+    mapping = None
+    for cand in candidates:
+        mapping = identity.resolve(
+            db, resource_type="Patient", source_system_id=source.id,
+            target_system_id=job.target_system_id, source_identifier=cand)
+        if mapping:
+            break
     ihs = mapping.target_identifier if mapping else None
     if not ihs and rtype == "Patient":
         nik = _identifier_value(resource)

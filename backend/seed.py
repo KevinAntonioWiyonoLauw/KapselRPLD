@@ -61,9 +61,19 @@ def seed_policies(db, openmrs, openemr, satusehat):
         # Two-way OpenMRS <-> OpenEMR (Patient & Encounter bidirectional; Observation append-only in OpenMRS -> one-way only)
         (openemr, openmrs, "Patient"),
         (openemr, openmrs, "Encounter"),
+        # OpenMRS -> SATUSEHAT
         (openmrs, satusehat, "Patient"),
         (openmrs, satusehat, "Encounter"),
         (openmrs, satusehat, "Observation"),
+        # OpenEMR -> SATUSEHAT.
+        # Tanpa ini, pasien/encounter yang dibuat di OpenEMR tidak pernah masuk
+        # antrean ke SATUSEHAT -- hanya tersalin ke OpenMRS. Arsitektur di
+        # docs/architecture.md menyebut OpenEMR<->SATUSEHAT dua arah, jadi ini
+        # yang mewujudkannya. Butuh mapping IHS terverifikasi (atau NIK) agar
+        # job tidak berakhir needs_review.
+        (openemr, satusehat, "Patient"),
+        (openemr, satusehat, "Encounter"),
+        (openemr, satusehat, "Observation"),
     ]
     for src, tgt, rtype in routes:
         exists = db.execute(select(SyncPolicy).where(
