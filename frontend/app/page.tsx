@@ -167,6 +167,12 @@ export default function Home() {
   const [mapQuery, setMapQuery] = useState<string>("");
   const [debouncedMapQuery, setDebouncedMapQuery] = useState("");
   const [mapType, setMapType] = useState<string>("all");
+  // Form pemetaan IHS (demo): hubungkan pasien lokal ke pasien SATUSEHAT yang
+  // sudah ada, karena SATUSEHAT tidak mengizinkan fasilitas membuat Patient.
+  const [ihsSourceSystem, setIhsSourceSystem] = useState<string>("openemr");
+  const [ihsSourceId, setIhsSourceId] = useState<string>("");
+  const [ihsValue, setIhsValue] = useState<string>("");
+  const [ihsBusy, setIhsBusy] = useState(false);
   const [jobPage, setJobPage] = useState<number>(1);
   const [mapPage, setMapPage] = useState<number>(1);
   const [conflictPage, setConflictPage] = useState<number>(1);
@@ -335,6 +341,44 @@ export default function Home() {
       setErr(String(e.message || e));
     } finally {
       setPulling(false);
+    }
+  }
+
+  // Buat pemetaan IHS: pasien lokal -> pasien SATUSEHAT yang sudah ada.
+  // Tanpa ini, pasien baru akan berhenti di needs_review karena SATUSEHAT
+  // tidak mengizinkan fasilitas membuat Patient lewat API.
+  async function createIhsMapping() {
+    const sid = ihsSourceId.trim();
+    const ihs = ihsValue.trim();
+    setErr("");
+    setNotice("");
+    if (!sid) {
+      setErr("ID sumber (uuid pasien lokal) wajib diisi.");
+      return;
+    }
+    if (!/^\d+$/.test(ihs)) {
+      setErr("IHS harus berupa angka (contoh 100000030009).");
+      return;
+    }
+    setIhsBusy(true);
+    try {
+      await apiPost("/api/v1/mappings", {
+        resource_type: "Patient",
+        source_system: ihsSourceSystem,
+        target_system: "satusehat",
+        source_identifier: sid,
+        target_identifier: ihs,
+        identifier_type: "ihs",
+        validation_status: "verified",
+      });
+      setNotice(`Pemetaan IHS dibuat: ${sid} → ${ihs}`);
+      setIhsSourceId("");
+      setIhsValue("");
+      await loadAll();
+    } catch (e: any) {
+      setErr(String(e.message || e));
+    } finally {
+      setIhsBusy(false);
     }
   }
 
@@ -1246,6 +1290,53 @@ export default function Home() {
                 </div>
               }
             >
+              {/* Form pemetaan IHS — pasien lokal ke pasien SATUSEHAT yang sudah ada.
+                  Hanya untuk Patient; Encounter/Observation mengikuti otomatis. */}
+              <form
+                className="mb-4 rounded-lg border border-border bg-muted/30 p-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  createIhsMapping();
+                }}
+              >
+                <p className="mb-2 text-xs font-medium text-muted-foreground">
+                  Petakan pasien lokal ke IHS SATUSEHAT
+                </p>
+                <div className="grid gap-2 sm:grid-cols-[9rem_1fr_11rem_auto]">
+                  <select
+                    value={ihsSourceSystem}
+                    onChange={(e) => setIhsSourceSystem(e.target.value)}
+                    aria-label="Sistem sumber pasien"
+                    className="min-h-[40px] rounded-md border border-border bg-background px-2 text-sm sm:min-h-9"
+                  >
+                    <option value="openemr">OpenEMR</option>
+                    <option value="openmrs">OpenMRS</option>
+                  </select>
+                  <Input
+                    value={ihsSourceId}
+                    onChange={(e) => setIhsSourceId(e.target.value)}
+                    placeholder="uuid pasien di sistem sumber"
+                    aria-label="Identifier pasien di sistem sumber"
+                    className="min-h-[40px] font-mono text-xs sm:min-h-9"
+                  />
+                  <Input
+                    value={ihsValue}
+                    onChange={(e) => setIhsValue(e.target.value)}
+                    placeholder="IHS tujuan (angka)"
+                    inputMode="numeric"
+                    aria-label="Nomor IHS tujuan di SATUSEHAT"
+                    className="min-h-[40px] font-mono text-xs sm:min-h-9"
+                  />
+                  <Button type="submit" disabled={ihsBusy} className="min-h-[40px] sm:min-h-9">
+                    {ihsBusy ? "Menyimpan…" : "Petakan"}
+                  </Button>
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  SATUSEHAT tidak mengizinkan pembuatan Patient lewat API, jadi pasien harus
+                  sudah ada di SATUSEHAT. Pemetaan langsung berstatus terverifikasi.
+                </p>
+              </form>
+
               <div className="overflow-x-auto">
                 <Table>
                   <caption className="sr-only">Pemetaan identifier sumber ke target antar sistem</caption>

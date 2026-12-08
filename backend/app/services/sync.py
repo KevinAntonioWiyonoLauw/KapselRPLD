@@ -277,6 +277,36 @@ async def _process_satusehat(db: Session, job: SyncJob, resource: dict, record) 
                                         target_system_id=job.target_system_id, source_identifier=nik,
                                         target_identifier=ihs, identifier_type="ihs",
                                         validation_status="verified")
+
+    # Fallback KHUSUS DEMO (opt-in, sandbox only).
+    #
+    # SATUSEHAT tidak mengizinkan fasilitas membuat Patient lewat API, sehingga
+    # pasien baru tanpa NIK yang terdaftar di MPI tidak akan pernah punya IHS.
+    # Bila SATUSEHAT_DEMO_FALLBACK_IHS diisi DAN mode sedang sandbox, pasien
+    # tersebut dipetakan ke IHS itu supaya alur demo tidak berhenti.
+    #
+    # Pengaman berlapis:
+    #   - kosong secara default -> perilaku normal (needs_review) dipertahankan
+    #   - hanya aktif bila satusehat_mode == "sandbox"; production selalu ditolak
+    #   - mapping tetap dicatat (verified) agar terlihat di tab Pemetaan
+    #   - diaudit dengan action "demo_fallback_ihs" supaya jelas ini bukan
+    #     pemetaan klinis sungguhan
+    if (not ihs and rtype == "Patient" and settings.satusehat_mode == "sandbox"
+            and settings.satusehat_demo_fallback_ihs.strip()):
+        fallback = settings.satusehat_demo_fallback_ihs.strip()
+        probe = await ss.read("Patient", fallback)
+        if probe.ok:
+            ihs = fallback
+            for cand in candidates:
+                identity.upsert_mapping(
+                    db, resource_type="Patient", source_system_id=source.id,
+                    target_system_id=job.target_system_id, source_identifier=cand,
+                    target_identifier=ihs, identifier_type="ihs",
+                    validation_status="verified")
+            audit.log(db, actor="worker", action="demo_fallback_ihs", entity_type="SyncJob",
+                      entity_id=job.id,
+                      detail={"ihs": ihs, "reason": "SATUSEHAT_DEMO_FALLBACK_IHS"})
+
     if not ihs:
         job.status = "needs_review"
         job.last_error = "IHS pasien tidak dapat di-resolve (MPI/mapping)"

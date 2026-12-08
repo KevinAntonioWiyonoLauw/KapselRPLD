@@ -66,8 +66,27 @@ lintas sistem, verified-only), dan di-`validate` oleh core sebelum diteruskan.
 | Dari | Ke | Lewat | Arah |
 |------|----|-------|------|
 | OpenMRS | SATUSEHAT | **hub** | dua arah (outbound + inbound policy) |
-| OpenEMR | SATUSEHAT | **hub** | dua arah (outbound + inbound policy) |
+| OpenEMR | SATUSEHAT | **hub, via OpenMRS** | satu arah — lihat catatan di bawah |
 | OpenMRS | OpenEMR | **hub** | dua arah — **efek hub**, bukan koneksi langsung |
+
+> **Mengapa OpenEMR tidak punya jalur langsung ke SATUSEHAT.** Bila policy
+> `openemr→satusehat` diaktifkan bersamaan dengan `openmrs→satusehat`, satu
+> kejadian klinis terkirim **dua kali**: sekali dari OpenEMR, sekali dari salinan
+> OpenMRS-nya. Pipeline SATUSEHAT tidak melakukan search-before-create untuk
+> Encounter, sehingga hasilnya dua Encounter berbeda untuk satu kunjungan.
+>
+> Karena itu SATUSEHAT memakai **satu funnel lewat OpenMRS**:
+> `OpenEMR → OpenMRS → SATUSEHAT`. Identitas pasien tetap tersambung karena
+> `core/identity.resolve_transitive()` menelusuri rantai mapping
+> (`uuid OpenMRS → uuid OpenEMR → IHS`), jadi IHS yang hanya dipetakan pada sisi
+> OpenEMR tetap ditemukan saat job datang dari OpenMRS.
+
+> **Penjaga anti-pantul.** Sinkronisasi dua arah bisa berputar tanpa henti:
+> tulisan middleware ke sistem B terbaca sebagai perubahan baru di B, lalu
+> dikirim balik ke A sebagai record baru. `scheduler/poller.py` karena itu
+> melewati resource yang pernah ditulis middleware ke sistem sumber dan berasal
+> dari sistem tujuan policy. Tanpa penjaga ini, jumlah Encounter di OpenEMR
+> pernah naik dari 3 menjadi >200 dalam hitungan menit.
 
 Implementasi: `POST /jobs/enqueue` menerima `source_system` & `target_system` bebas (selalu
 lewat hub); arah balik dari SATUSEHAT lewat `services/inbound.py` + `POST /satusehat/inbound/pull`.

@@ -79,6 +79,19 @@ class Settings(BaseSettings):
     satusehat_location_id: str = ""          # kosong -> resolve/create otomatis
     satusehat_default_icd10: str = "J06.9"
     satusehat_default_icd10_display: str = "Acute upper respiratory infection, unspecified"
+    # KHUSUS DEMO/SANDBOX. Bila diisi, pasien yang IHS-nya tidak bisa
+    # di-resolve (tidak ada mapping & tidak ada NIK yang cocok di MPI) otomatis
+    # dipetakan ke IHS ini, sehingga alur demo tidak berhenti di needs_review.
+    #
+    # Kenapa perlu: SATUSEHAT tidak mengizinkan fasilitas MEMBUAT Patient lewat
+    # API -- Patient dibuat MPI nasional. Jadi di sandbox, satu-satunya cara
+    # "menghubungkan" pasien baru adalah memakai IHS yang sudah ada.
+    #
+    # Konsekuensi: banyak pasien demo akan tampil sebagai satu pasien yang sama
+    # di SATUSEHAT. Karena itu nilai ini HANYA dipakai bila
+    # ``satusehat_mode == "sandbox"`` dan KOSONG secara default. Jangan pernah
+    # diisi pada mode production.
+    satusehat_demo_fallback_ihs: str = ""
     # SSRME (Rekam Medis Elektronik viewing) base, e.g. sandbox .../ssrme/v2/ntl
     ssrme_base_url: str = "https://api-satusehat-stg.dto.kemkes.go.id/ssrme/v2/ntl"
     ssrme_mock_base_url: str = "http://mock-satusehat:8200/fhir-r4/v1/ssrme"
