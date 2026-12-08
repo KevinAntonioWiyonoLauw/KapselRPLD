@@ -32,6 +32,68 @@ def resolve(
     return None
 
 
+def resolve_transitive(
+    db: Session,
+    *,
+    resource_type: str,
+    source_system_id,
+    target_system_id,
+    source_identifier: str,
+    max_hops: int = 2,
+) -> IdentifierMapping | None:
+    """Seperti ``resolve``, tapi boleh menelusuri rantai antar-sistem.
+
+    Kasus nyata: sinkronisasi Patient OpenEMR <-> OpenMRS menyimpan mapping
+    ``local`` dua arah, sedangkan IHS hanya dipetakan pada salah satu sisi
+    (biasanya sisi tempat mapping IHS dibuat manual). Saat job datang dari
+    sistem yang tidak punya mapping IHS langsung, IHS tetap bisa ditemukan
+    lewat perantara: OpenMRS -> OpenEMR -> IHS.
+
+    Hanya mapping ``verified`` yang ditelusuri, jadi aturan "jangan cocokkan
+    berdasarkan kemiripan" tetap dipegang. Kedalaman dibatasi ``max_hops``
+    supaya tidak berputar pada rantai melingkar.
+    """
+    direct = resolve(
+        db,
+        resource_type=resource_type,
+        source_system_id=source_system_id,
+        target_system_id=target_system_id,
+        source_identifier=source_identifier,
+    )
+    if direct is not None:
+        return direct
+
+    if max_hops <= 0:
+        return None
+
+    frontier: list[tuple[object, str]] = [(source_system_id, source_identifier)]
+    seen: set[tuple[object, str]] = {(source_system_id, source_identifier)}
+
+    for _ in range(max_hops):
+        next_frontier: list[tuple[object, str]] = []
+        for sys_id, ident in frontier:
+            rows = db.execute(
+                select(IdentifierMapping).where(
+                    IdentifierMapping.resource_type == resource_type,
+                    IdentifierMapping.source_system_id == sys_id,
+                    IdentifierMapping.source_identifier == ident,
+                    IdentifierMapping.validation_status == "verified",
+                )
+            ).scalars().all()
+            for row in rows:
+                if row.target_system_id == target_system_id:
+                    return row
+                key = (row.target_system_id, row.target_identifier)
+                if key not in seen:
+                    seen.add(key)
+                    next_frontier.append(key)
+        if not next_frontier:
+            break
+        frontier = next_frontier
+
+    return None
+
+
 def upsert_mapping(
     db: Session,
     *,

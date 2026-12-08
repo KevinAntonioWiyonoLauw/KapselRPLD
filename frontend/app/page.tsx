@@ -25,6 +25,7 @@ import {
   ShieldCheck,
   Sun,
   Timer,
+  Zap,
 } from "lucide-react";
 import {
   Bar,
@@ -157,6 +158,8 @@ export default function Home() {
   const [mappingTypes, setMappingTypes] = useState<string[]>([]);
   const [timeline, setTimeline] = useState<any[]>([]);
   const [err, setErr] = useState<string>("");
+  const [notice, setNotice] = useState<string>("");
+  const [pulling, setPulling] = useState(false);
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<string>("");
 
@@ -306,6 +309,32 @@ export default function Home() {
       setErr(String(e.message || e));
     } finally {
       setBusyJob("");
+    }
+  }
+
+  // Tarik perubahan dari EHR sekarang + proses job langsung, tanpa menunggu
+  // siklus poller (30s) dan worker (5s). Backend membatasi jumlah job & durasi
+  // supaya request tidak menggantung; sisanya tetap diproses worker.
+  async function pullNow() {
+    setPulling(true);
+    setErr("");
+    setNotice("");
+    try {
+      const r: any = await apiPost("/api/v1/jobs/pull");
+      const parts = [
+        `${r?.enqueued ?? 0} baru diantrekan`,
+        `${r?.processed ?? 0} diproses`,
+        `${r?.success ?? 0} sukses`,
+      ];
+      if (r?.needs_review) parts.push(`${r.needs_review} perlu review`);
+      if (r?.failed) parts.push(`${r.failed} gagal`);
+      if (r?.remaining) parts.push(`${r.remaining} sisa di antrean`);
+      setNotice(parts.join(" · "));
+      await loadAll();
+    } catch (e: any) {
+      setErr(String(e.message || e));
+    } finally {
+      setPulling(false);
     }
   }
 
@@ -513,6 +542,16 @@ export default function Home() {
                   {role}
                 </span>
               )}
+              <Button
+                variant="outline"
+                onClick={pullNow}
+                disabled={pulling || loading}
+                className="min-h-[44px] sm:min-h-9"
+                title="Tarik perubahan dari OpenMRS/OpenEMR sekarang, lalu kirim ke target tanpa menunggu poller"
+              >
+                <Zap className={cn("mr-2 h-4 w-4", pulling && "animate-pulse")} aria-hidden="true" />
+                {pulling ? "Menarik…" : "Tarik & kirim"}
+              </Button>
               <Button onClick={loadAll} disabled={loading} className="min-h-[44px] sm:min-h-9">
                 <RefreshCw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} aria-hidden="true" />
                 Muat ulang
@@ -599,6 +638,18 @@ export default function Home() {
                       type="button"
                       onClick={() => {
                         setActionsOpen(false);
+                        pullNow();
+                      }}
+                      disabled={pulling || loading}
+                      className="flex min-h-[44px] w-full items-center gap-2 rounded px-2.5 text-sm text-foreground hover:bg-accent disabled:opacity-50"
+                    >
+                      <Zap className="h-4 w-4" aria-hidden="true" />
+                      {pulling ? "Menarik…" : "Tarik & kirim"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsOpen(false);
                         loadAll();
                       }}
                       disabled={loading}
@@ -638,6 +689,20 @@ export default function Home() {
       </header>
 
       <main id="main" className="mx-auto max-w-[1180px] px-4 py-6 sm:px-6">
+        {/* Hasil tombol "Tarik & kirim" */}
+        {notice && (
+          <div
+            role="status"
+            className="mb-5 flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm text-foreground"
+          >
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="font-medium">Tarik &amp; kirim selesai</p>
+              <p className="mt-0.5 text-muted-foreground">{notice}</p>
+            </div>
+          </div>
+        )}
+
         {/* Error state for the data fetch */}
         {err && (
           <div

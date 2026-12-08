@@ -258,7 +258,11 @@ async def _process_satusehat(db: Session, job: SyncJob, resource: dict, record) 
 
     mapping = None
     for cand in candidates:
-        mapping = identity.resolve(
+        # resolve_transitive: boleh menelusuri rantai antar-sistem. Job yang
+        # datang dari OpenMRS sering tidak punya mapping IHS langsung, padahal
+        # IHS terpetakan pada sisi OpenEMR. Tanpa ini, job berakhir needs_review
+        # walau pasiennya jelas punya IHS.
+        mapping = identity.resolve_transitive(
             db, resource_type="Patient", source_system_id=source.id,
             target_system_id=job.target_system_id, source_identifier=cand)
         if mapping:
