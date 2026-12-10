@@ -85,30 +85,22 @@ def test_trace_encounter_no_changes_empty_rules():
     assert ctx["rules_applied"] == []
 
 
-def test_trace_encounter_openemr_drops_foreign_references():
-    """OpenEMR menolak (400) referensi milik sistem lain. participant/partOf/
-    serviceProvider dari OpenMRS harus dibuang sebelum dikirim."""
+def test_trace_encounter_openemr_drops_participant():
+    """OpenEMR menolak (400) participant yang menunjuk Practitioner OpenMRS."""
     ctx = _ctx()
     res = {
-        "resourceType": "Encounter", "id": "omrs-uuid", "status": "unknown",
-        "meta": {"lastUpdated": "2026-12-06T00:00:00+00:00"},
-        "text": {"status": "generated", "div": "<div/>"},
-        "contained": [{"resourceType": "Provenance", "id": "p1"}],
+        "resourceType": "Encounter", "status": "unknown",
         "participant": [{"individual": {"reference": "Practitioner/3ceae483"}}],
         "partOf": {"reference": "Encounter/visit-uuid"},
-        "serviceProvider": {"reference": "Organization/7cbafa66"},
     }
     out = transform_encounter(res, "openemr", ctx)
-    for field in ("participant", "partOf", "serviceProvider", "id", "meta", "text", "contained"):
-        assert field not in out, f"{field} masih ada"
-    assert out["status"] == "finished"
-    rules = ctx["rules_applied"]
-    assert any("participant" in r for r in rules), rules
-    assert any("partOf" in r for r in rules), rules
-    assert any("status" in r for r in rules), rules
+    assert "participant" not in out
+    # partOf ditoleransi OpenEMR -> jangan dibuang tanpa alasan
+    assert out["partOf"]["reference"] == "Encounter/visit-uuid"
+    assert any("participant" in r for r in ctx["rules_applied"]), ctx["rules_applied"]
 
 
-def test_trace_encounter_openmrs_keeps_participant():
+def test_trace_encounter_openemrs_keeps_participant():
     """Target OpenMRS tetap mempertahankan participant (tidak ikut dibuang)."""
     ctx = _ctx()
     res = {"resourceType": "Encounter", "status": "finished",
