@@ -44,7 +44,6 @@ async def poll_once(lookback_minutes: int = 10) -> int:
     """Poll enabled source systems once. Returns number of jobs enqueued."""
     enqueued = 0
     skipped_echo = 0
-    skipped_visit = 0
     db = SessionLocal()
     try:
         policies = db.execute(
@@ -88,17 +87,6 @@ async def poll_once(lookback_minutes: int = 10) -> int:
                         skipped_echo += 1
                         continue
 
-                # FHIR2 OpenMRS memetakan Visit sebagai Encounter bertanda
-                # meta.tag=visit. Visit bukan kejadian klinis: meneruskannya
-                # sebagai Encounter membuat kunjungan ganda di sistem tujuan
-                # (dan di SATUSEHAT), apalagi sekarang middleware sendiri yang
-                # membuat Visit untuk menautkan Encounter.
-                if policy.resource_type == "Encounter" and any(
-                        (t or {}).get("code") == "visit"
-                        for t in ((resource.get("meta") or {}).get("tag") or [])):
-                    skipped_visit += 1
-                    continue
-
                 version = resource.get("meta", {}).get("lastUpdated", "")
                 job = enqueue_job(
                     db, source_name=source.name, target_name=target.name,
@@ -109,8 +97,6 @@ async def poll_once(lookback_minutes: int = 10) -> int:
         db.commit()
         if skipped_echo:
             log.info("poller: %d resource dilewati (pantulan dari target)", skipped_echo)
-        if skipped_visit:
-            log.info("poller: %d Visit dilewati (bukan kejadian klinis)", skipped_visit)
     finally:
         db.close()
     return enqueued
