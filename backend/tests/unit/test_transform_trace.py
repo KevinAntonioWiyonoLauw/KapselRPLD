@@ -136,6 +136,27 @@ def test_trace_observation_unknown_code_no_code_rule():
     assert not any("observation.code" in r for r in rules), rules
 
 
+def test_trace_encounter_openmrs_visit_attached():
+    """Encounter ke OpenMRS WAJIB punya partOf (visit), kalau tidak UI-nya
+    tidak pernah merender encounter tersebut."""
+    ctx = _ctx()
+    ctx["visit_ref"] = "Encounter/visit-1"
+    ctx["location_ref"] = "Location/loc-1"
+    res = {"resourceType": "Encounter", "status": "finished"}
+    out = transform_encounter(res, "openmrs", ctx)
+    assert out["partOf"]["reference"] == "Encounter/visit-1"
+    assert out["location"][0]["location"]["reference"] == "Location/loc-1"
+    assert any("encounter.partOf" in r for r in ctx["rules_applied"]), ctx["rules_applied"]
+
+
+def test_trace_encounter_openmrs_without_visit_has_no_partof():
+    ctx = _ctx()
+    out = transform_encounter({"resourceType": "Encounter", "status": "finished"},
+                              "openmrs", ctx)
+    assert "partOf" not in out
+    assert "location" not in out
+
+
 # ------------------------------------------------------------- dispatch
 def test_trace_ctx_missing_key_still_works():
     """transform() tanpa ctx['rules_applied'] sebelumnya tidak boleh error."""

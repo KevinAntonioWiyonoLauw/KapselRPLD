@@ -103,6 +103,16 @@ def transform_encounter(resource: dict, target_system: str, ctx: dict) -> dict:
             }]
         }]
         _rule(ctx, "encounter.type:openmrs-required")
+        # UI OpenMRS bersifat visit-centric: encounter tanpa `visit` tetap
+        # tersimpan tetapi tidak pernah dirender, sehingga terlihat seolah
+        # "tidak tersinkron". `partOf` menunjuk Visit, yang di FHIR2 juga
+        # direpresentasikan sebagai Encounter bertanda meta.tag=visit.
+        if ctx.get("visit_ref"):
+            out["partOf"] = {"reference": ctx["visit_ref"]}
+            _rule(ctx, "encounter.partOf:openmrs-visit")
+        if ctx.get("location_ref"):
+            out["location"] = [{"location": {"reference": ctx["location_ref"]}}]
+            _rule(ctx, "encounter.location:openmrs-location")
     return out
 
 

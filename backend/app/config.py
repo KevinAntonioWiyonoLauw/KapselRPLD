@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     openmrs_default_location_uuid: str = "8d6c993e-c2cc-11de-8d13-0010c6dffd0f"
     openmrs_encounter_type_uuid: str = "d7151f82-c1f3-4152-a605-2f9ea7414a79"  # Visit Note
     openmrs_encounter_type_name: str = "Visit Note"
+    # Visit dipakai bila middleware harus membuat Visit sendiri supaya Encounter
+    # yang dikirim dari EHR lain benar-benar tampil di UI OpenMRS (UI-nya
+    # visit-centric: encounter tanpa visit tersimpan tetapi tidak dirender).
+    openmrs_visit_type_uuid: str = ""
+    openmrs_visit_type_name: str = "Facility Visit"
 
     # OpenEMR
     openemr_enabled: bool = True
