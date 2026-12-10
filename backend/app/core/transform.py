@@ -91,6 +91,29 @@ def transform_encounter(resource: dict, target_system: str, ctx: dict) -> dict:
     ctx.setdefault("rules_applied", [])
     out = copy.deepcopy(resource)
     _rewrite_subject(out, ctx)
+    if target_system == "openemr":
+        # OpenEMR menolak seluruh resource (400 "Invalid FHIR resource") bila ada
+        # referensi yang tidak dikenal databasenya. Encounter dari OpenMRS
+        # membawa referensi milik OpenMRS sendiri:
+        #   participant.individual -> Practitioner/<uuid OpenMRS>
+        #   partOf                 -> Encounter/<uuid Visit OpenMRS>
+        #   serviceProvider        -> Organization/<uuid OpenMRS>
+        # Tidak ada mapping untuk Practitioner/Organization antar sistem, jadi
+        # field-field itu harus dibuang, bukan diteruskan.
+        # Dibuktikan langsung ke OpenEMR: payload + participant -> 400,
+        # payload identik tanpa participant -> 201.
+        for field in ("participant", "partOf", "serviceProvider"):
+            if out.pop(field, None) is not None:
+                _rule(ctx, f"encounter.{field}:dropped-openemr")
+        # Elemen yang hanya bermakna di server asal (id/meta lokal, narrative,
+        # dan resource contained milik OpenMRS).
+        for field in ("id", "meta", "text", "contained"):
+            out.pop(field, None)
+        # FHIR2 OpenMRS selalu mengirim status "unknown"; OpenEMR hanya menerima
+        # finished | in-progress | cancelled.
+        if str(out.get("status", "")).lower() == "unknown":
+            out["status"] = "finished"
+            _rule(ctx, "encounter.status:unknown-to-finished")
     # OpenMRS requires Encounter.type referencing an encounter-type UUID via the
     # fhir.openmrs.org/code-system/encounter-type system (verified: any other
     # coding is rejected with "Invalid type of request").

@@ -316,11 +316,24 @@ async def _process_satusehat(db: Session, job: SyncJob, resource: dict, record) 
         else:
             # Penting untuk diagnosa: tanpa ini kegagalan probe tidak terlihat
             # dan job hanya berakhir "IHS tidak dapat di-resolve".
+            err = probe.error or {}
             audit.log(db, actor="worker", action="demo_fallback_ihs_failed",
                       entity_type="SyncJob", entity_id=job.id,
                       detail={"ihs": fallback, "resource_type": rtype,
                               "http_status": probe.http_status,
-                              "error": (probe.error or {}).get("message", "")})
+                              "error": err.get("message", "")})
+            # SATUSEHAT (gateway Apigee) sesekali membalas 5xx sesaat, mis.
+            # "ResponseCode 503 is treated as error". Kegagalan seperti itu
+            # BUKAN berarti IHS tidak ada -- memperlakukannya sebagai
+            # needs_review membuat job berhenti permanen padahal sekali retry
+            # akan lolos. Jadi: gagal sementara -> failed_temp + backoff.
+            if err.get("retryable") or (probe.http_status or 0) >= 500:
+                job.status = "failed_temp"
+                job.last_error = ("SATUSEHAT sedang tidak tersedia saat verifikasi IHS: "
+                                  + (err.get("message") or f"HTTP {probe.http_status}"))
+                _schedule_retry(job, job.attempt_count)
+                record("temp_error", http_status=probe.http_status, err=job.last_error)
+                return job
 
     if not ihs:
         job.status = "needs_review"

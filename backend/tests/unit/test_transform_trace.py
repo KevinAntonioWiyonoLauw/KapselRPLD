@@ -85,6 +85,38 @@ def test_trace_encounter_no_changes_empty_rules():
     assert ctx["rules_applied"] == []
 
 
+def test_trace_encounter_openemr_drops_foreign_references():
+    """OpenEMR menolak (400) referensi milik sistem lain. participant/partOf/
+    serviceProvider dari OpenMRS harus dibuang sebelum dikirim."""
+    ctx = _ctx()
+    res = {
+        "resourceType": "Encounter", "id": "omrs-uuid", "status": "unknown",
+        "meta": {"lastUpdated": "2026-12-06T00:00:00+00:00"},
+        "text": {"status": "generated", "div": "<div/>"},
+        "contained": [{"resourceType": "Provenance", "id": "p1"}],
+        "participant": [{"individual": {"reference": "Practitioner/3ceae483"}}],
+        "partOf": {"reference": "Encounter/visit-uuid"},
+        "serviceProvider": {"reference": "Organization/7cbafa66"},
+    }
+    out = transform_encounter(res, "openemr", ctx)
+    for field in ("participant", "partOf", "serviceProvider", "id", "meta", "text", "contained"):
+        assert field not in out, f"{field} masih ada"
+    assert out["status"] == "finished"
+    rules = ctx["rules_applied"]
+    assert any("participant" in r for r in rules), rules
+    assert any("partOf" in r for r in rules), rules
+    assert any("status" in r for r in rules), rules
+
+
+def test_trace_encounter_openmrs_keeps_participant():
+    """Target OpenMRS tetap mempertahankan participant (tidak ikut dibuang)."""
+    ctx = _ctx()
+    res = {"resourceType": "Encounter", "status": "finished",
+           "participant": [{"individual": {"reference": "Practitioner/p1"}}]}
+    out = transform_encounter(res, "openmrs", ctx)
+    assert out["participant"][0]["individual"]["reference"] == "Practitioner/p1"
+
+
 # ------------------------------------------------------------ Observation
 def test_trace_observation_openemr_category_defaulted():
     ctx = _ctx()
