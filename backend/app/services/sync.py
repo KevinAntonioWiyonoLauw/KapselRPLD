@@ -285,13 +285,19 @@ async def _process_satusehat(db: Session, job: SyncJob, resource: dict, record) 
     # Bila SATUSEHAT_DEMO_FALLBACK_IHS diisi DAN mode sedang sandbox, pasien
     # tersebut dipetakan ke IHS itu supaya alur demo tidak berhenti.
     #
+    # Berlaku untuk SEMUA tipe resource, bukan hanya Patient. Alasannya: job
+    # Encounter/Observation yang datang dari OpenMRS juga butuh IHS pasien, dan
+    # urutan kedatangan job tidak dijamin (Encounter bisa diproses sebelum job
+    # Patient-nya sukses). Tanpa ini, Encounter berakhir needs_review walau
+    # pasiennya jelas punya IHS setelah fallback berjalan.
+    #
     # Pengaman berlapis:
     #   - kosong secara default -> perilaku normal (needs_review) dipertahankan
     #   - hanya aktif bila satusehat_mode == "sandbox"; production selalu ditolak
+    #   - IHS diverifikasi dulu lewat ss.read(); kalau tidak ada, tidak dipakai
     #   - mapping tetap dicatat (verified) agar terlihat di tab Pemetaan
-    #   - diaudit dengan action "demo_fallback_ihs" supaya jelas ini bukan
-    #     pemetaan klinis sungguhan
-    if (not ihs and rtype == "Patient" and settings.satusehat_mode == "sandbox"
+    #   - diaudit (demo_fallback_ihs / demo_fallback_ihs_failed)
+    if (not ihs and settings.satusehat_mode == "sandbox"
             and settings.satusehat_demo_fallback_ihs.strip()):
         fallback = settings.satusehat_demo_fallback_ihs.strip()
         probe = await ss.read("Patient", fallback)
@@ -305,7 +311,16 @@ async def _process_satusehat(db: Session, job: SyncJob, resource: dict, record) 
                     validation_status="verified")
             audit.log(db, actor="worker", action="demo_fallback_ihs", entity_type="SyncJob",
                       entity_id=job.id,
-                      detail={"ihs": ihs, "reason": "SATUSEHAT_DEMO_FALLBACK_IHS"})
+                      detail={"ihs": ihs, "resource_type": rtype,
+                              "reason": "SATUSEHAT_DEMO_FALLBACK_IHS"})
+        else:
+            # Penting untuk diagnosa: tanpa ini kegagalan probe tidak terlihat
+            # dan job hanya berakhir "IHS tidak dapat di-resolve".
+            audit.log(db, actor="worker", action="demo_fallback_ihs_failed",
+                      entity_type="SyncJob", entity_id=job.id,
+                      detail={"ihs": fallback, "resource_type": rtype,
+                              "http_status": probe.http_status,
+                              "error": (probe.error or {}).get("message", "")})
 
     if not ihs:
         job.status = "needs_review"
