@@ -441,39 +441,6 @@ def _finish_error(job: SyncJob, res, record, attempt_no: int) -> None:
         record("perm_error", http_status=res.http_status, err=err.get("detail"))
 
 
-async def _ensure_openmrs_visit(db: Session, job: SyncJob, patient_ref: str | None,
-                                resource: dict) -> str | None:
-    """Pastikan pasien punya Visit OpenMRS yang menaungi periode encounter.
-
-    UI OpenMRS bersifat visit-centric: Encounter tanpa ``visit`` tetap tersimpan
-    tetapi tidak pernah dirender, sehingga sync terlihat gagal padahal sukses.
-    Fungsi ini mencari visit yang cocok atau membuatnya lewat ReST API, lalu
-    mengembalikan referensi ``Encounter/<uuid>`` -- FHIR2 merepresentasikan
-    Visit sebagai Encounter bertanda ``meta.tag = visit``.
-    """
-    if not patient_ref:
-        return None
-    patient_uuid = patient_ref.split("/")[-1]
-    period = resource.get("period") or {}
-    start = period.get("start") or resource.get("issued") or _now().isoformat()
-    adapter = get_adapter("openmrs")
-    if not hasattr(adapter, "ensure_visit"):
-        return None  # mock adapter: tidak ada ReST
-    result = await adapter.ensure_visit(patient_uuid, start, period.get("end"))
-    visit = (result.resource or {}) if result.ok else {}
-    if visit.get("uuid"):
-        if result.meta.get("created"):
-            audit.log(db, actor="worker", action="create_openmrs_visit",
-                      entity_type="SyncJob", entity_id=job.id,
-                      detail={"visit": visit["uuid"], "patient": patient_uuid, "start": start})
-        return f"Encounter/{visit['uuid']}"
-    audit.log(db, actor="worker", action="visit_unavailable", entity_type="SyncJob",
-              entity_id=job.id,
-              detail={"patient": patient_uuid, "start": start,
-                      "message": (result.error or {}).get("message", "")})
-    return None
-
-
 def _encounter_source_id(resource: dict) -> str | None:
     ref = (resource.get("encounter") or {}).get("reference")
     return ref.split("/")[-1] if ref else None
@@ -644,14 +611,6 @@ async def _process_job_impl(db: Session, job: SyncJob) -> SyncJob:
             enc_ref = _encounter_target_ref(db, job, resource, source, target)
             if enc_ref:
                 ctx["encounter_ref"] = enc_ref
-
-        # OpenMRS hanya merender Encounter yang punya `visit`. Tanpa visit,
-        # encounter tetap tersimpan tetapi tidak pernah muncul di patient
-        # dashboard -- sinkronisasi terlihat gagal padahal berhasil.
-        if target.name == "openmrs" and job.resource_type == "Encounter":
-            visit_ref = await _ensure_openmrs_visit(db, job, ctx.get("patient_ref"), resource)
-            if visit_ref:
-                ctx["visit_ref"] = visit_ref
 
         # 2. Transform for target profile
         transformed = transform.transform(resource, target.name, ctx)
